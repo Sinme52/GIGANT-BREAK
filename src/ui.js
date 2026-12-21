@@ -233,7 +233,7 @@ export class UI {
         <div class="bt" style="color:${info.color}">${esc(info.name)}</div>
         <div class="bs">${esc(info.title)}</div>
         <div class="bh">${esc(info.hint)}</div>
-      </div>`);
+      </div>`, 'passive');
   }
 
   pause(onResume, onQuit) {
