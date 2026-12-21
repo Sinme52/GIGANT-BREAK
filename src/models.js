@@ -6,6 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 // 作り方は blender/README.md を参照。
 
 const FILES = ['player', 'borg', 'vesper', 'maestro'];
+// 置き場所によっては .glb を配れないので、中身を JSON にした glTF（.json）も読めるようにしてある
+const EXT = document.documentElement.dataset.modelExt || '.glb';
 const pieces = new Map();
 let ready = false;
 
@@ -17,7 +19,7 @@ export async function loadModels(base = './models/', onProgress = () => {}) {
   let done = 0;
   await Promise.all(FILES.map(async (name) => {
     const [gltf, ao] = await Promise.all([
-      loader.loadAsync(base + name + '.glb'),
+      loader.loadAsync(base + name + EXT),
       texLoader.loadAsync(base + name + '_ao.png').catch(() => null),
     ]);
     if (ao) { ao.flipY = false; ao.colorSpace = THREE.NoColorSpace; }
