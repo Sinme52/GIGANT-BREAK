@@ -1,0 +1,117 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #eee;
+  font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif; user-select: none; }
+#game canvas { display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+.hidden { display: none !important; }
+
+/* ---- HUD ---- */
+#hud { position: absolute; inset: 0; }
+.bar { position: relative; height: 10px; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.25); overflow: hidden; flex: 1; }
+.bar .fill { position: absolute; inset: 0; width: 100%; transition: width .15s; }
+.fill.boss { background: linear-gradient(90deg, #ff5030, #ffb040); }
+.fill.stagger { background: #ffe070; }
+.fill.stagger.downed { background: #ff4060; animation: blink .3s infinite alternate; }
+.fill.hp { background: linear-gradient(90deg, #40e0b0, #80ffd0); }
+.fill.hp.low { background: #ff4040; }
+.fill.en { background: linear-gradient(90deg, #4090ff, #80d0ff); }
+.fill.msl { background: #ffd060; }
+.fill.part { background: #ffa050; }
+@keyframes blink { from { opacity: .4 } to { opacity: 1 } }
+
+#bossbar { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); width: min(640px, 70vw); text-shadow: 0 1px 3px #000; }
+#bossbar .bname { display: flex; gap: 12px; align-items: baseline; margin-bottom: 4px; }
+#bossName { font-size: 22px; font-weight: 800; letter-spacing: .1em; }
+#bossTitle { font-size: 13px; opacity: .8; }
+.bar.big { height: 14px; }
+.bar.thin { height: 5px; margin-top: 3px; }
+#downTimer { margin-top: 6px; font-weight: 700; color: #ff7080; letter-spacing: .1em; }
+
+#parts { position: absolute; top: 90px; left: 18px; width: 210px; font-size: 13px; text-shadow: 0 1px 2px #000; }
+#parts .part { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+#parts .pl { width: 96px; }
+#parts .bar.mini { height: 6px; }
+#parts .part.broken .pl { color: #ff6060; text-decoration: line-through; }
+#parts .part.broken .bar { opacity: .3; }
+
+#pstat { position: absolute; left: 18px; bottom: 44px; width: 320px; font-size: 12px; text-shadow: 0 1px 2px #000; }
+#pstat .row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+#pstat .lbl { width: 34px; font-weight: 700; letter-spacing: .1em; }
+#pstat .num { width: 50px; text-align: right; font-variant-numeric: tabular-nums; }
+#pstat .row:first-child .bar { height: 14px; }
+
+#cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+#cross .ch { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border: 2px solid rgba(255,255,255,.75); border-radius: 50%; }
+#cross .ch::after { content: ""; position: absolute; left: 11px; top: 11px; width: 2px; height: 2px; background: #fff; }
+#cross.ok .ch { border-color: #ffb050; }
+#cross.weak .ch { border-color: #ff3050; box-shadow: 0 0 10px #ff3050; }
+#cross.bad .ch { border-color: rgba(160,160,160,.8); }
+#hitmark { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; opacity: 0; transform: rotate(45deg);
+  border-left: 2px solid #fff; border-right: 2px solid #fff; }
+#hitmark.weak { border-color: #999; }
+#aimLabel { position: absolute; top: 24px; left: 0; transform: translateX(-50%); white-space: nowrap; font-size: 13px; text-shadow: 0 1px 3px #000; }
+#aimLabel.weak { color: #ff6070; font-weight: 700; }
+#aimLabel.bad { color: #aaa; }
+#aimLabel.ok { color: #ffd090; }
+
+#prompt { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-size: 18px; font-weight: 700; text-shadow: 0 2px 4px #000; letter-spacing: .05em; }
+#prompt.hot { color: #ff6080; animation: blink .25s infinite alternate; font-size: 22px; }
+
+#radio { position: absolute; right: 18px; bottom: 34px; width: min(520px, 44vw); padding: 10px 16px;
+  background: linear-gradient(90deg, rgba(10,12,20,.85), rgba(10,12,20,.6)); border-left: 3px solid currentColor; }
+#radioName { font-weight: 800; font-size: 13px; letter-spacing: .15em; margin-bottom: 4px; }
+#radioName::before { content: "◆ 通信 "; opacity: .6; }
+#radioText { font-size: 16px; line-height: 1.5; min-height: 24px; }
+
+#toast { position: absolute; left: 50%; top: 26%; transform: translateX(-50%) scale(.9); font-size: 30px; font-weight: 900; letter-spacing: .12em;
+  color: #ffe0a0; text-shadow: 0 0 12px #ff6020, 0 2px 4px #000; opacity: 0; transition: opacity .2s, transform .2s; white-space: nowrap; }
+#toast.show { opacity: 1; transform: translateX(-50%) scale(1); }
+#timer { position: absolute; right: 22px; top: 18px; font-size: 20px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000; }
+#keys { position: absolute; right: 14px; bottom: 10px; font-size: 11px; opacity: .55; text-shadow: 0 1px 2px #000; }
+#vignette { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 50%, rgba(255,0,0,.55) 100%); }
+
+/* ---- 画面 ---- */
+#screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
+#screen:empty { pointer-events: none; }
+#screen.left { justify-content: flex-start; padding-left: 4vw; }
+#screen.bottom { align-items: flex-end; padding-bottom: 2vh; }
+.panel.title { max-width: 560px; }
+.panel.select { background: rgba(8,10,16,.55); padding: 16px 24px; }
+.panel.select h2 { margin-bottom: 10px; }
+.panel { background: rgba(8,10,16,.72); border: 1px solid rgba(255,255,255,.15); padding: 28px 36px; text-align: center; max-width: 92vw; backdrop-filter: blur(3px); }
+.panel h2 { margin: 0 0 18px; letter-spacing: .2em; }
+.btn { pointer-events: auto; cursor: pointer; font: inherit; font-size: 17px; font-weight: 700; letter-spacing: .15em; padding: 10px 34px; margin: 8px;
+  color: #eee; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.35); }
+.btn:hover { background: rgba(255,255,255,.18); }
+.btn.primary { background: #d0602a; border-color: #ffa060; color: #fff; }
+.btn.primary:hover { background: #e87034; }
+.title .logo { font-size: clamp(36px, 6vw, 64px); font-weight: 900; letter-spacing: .12em; color: #ffd8a0;
+  text-shadow: 0 0 24px rgba(255,120,40,.7), 0 4px 0 #6a2a10; font-style: italic; }
+.title .sub { letter-spacing: .5em; margin: 6px 0 18px; opacity: .85; }
+.title .lead { line-height: 1.8; opacity: .9; }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; text-align: left; font-size: 13px; margin: 18px auto 6px; max-width: 520px; opacity: .85; }
+.controls b { color: #ffc080; }
+.note { font-size: 12px; opacity: .6; margin-top: 12px; }
+.select .cards { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin-bottom: 10px; }
+.card { pointer-events: auto; cursor: pointer; width: 260px; text-align: left; font: inherit; color: #ddd; padding: 16px; background: rgba(0,0,0,.45);
+  border: 1px solid rgba(255,255,255,.2); border-top: 4px solid var(--c); transition: transform .15s, background .15s; }
+.card:hover, .card:focus { transform: translateY(-4px); background: rgba(30,30,40,.7); outline: none; }
+.card .cname { font-size: 24px; font-weight: 900; color: var(--c); letter-spacing: .1em; }
+.card .ctitle { font-size: 12px; opacity: .8; }
+.card .stars { color: #ffd060; margin: 6px 0; }
+.card p { font-size: 13px; line-height: 1.6; margin: 6px 0; }
+.card .pers { opacity: .8; font-style: italic; }
+.card .best { font-size: 12px; margin-top: 8px; color: #9fd; }
+.brief { text-align: center; text-shadow: 0 2px 8px #000; animation: fadeout 3.2s forwards; }
+.brief .bt { font-size: 56px; font-weight: 900; letter-spacing: .2em; }
+.brief .bs { letter-spacing: .4em; opacity: .9; }
+.brief .bh { margin-top: 18px; font-size: 15px; background: rgba(0,0,0,.45); padding: 8px 16px; }
+@keyframes fadeout { 0% { opacity: 0 } 10% { opacity: 1 } 75% { opacity: 1 } 100% { opacity: 0 } }
+.result table { margin: 12px auto 18px; border-collapse: collapse; min-width: 280px; }
+.result td { padding: 4px 12px; border-bottom: 1px solid rgba(255,255,255,.1); text-align: left; }
+.result td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.result .rname { font-size: 22px; font-weight: 800; letter-spacing: .15em; }
+.result .rank { font-size: 72px; font-weight: 900; font-style: italic; margin: 6px 0; }
+.rank.rS { color: #ffd040; text-shadow: 0 0 20px #ff9000; } .rank.rA { color: #ff9060; } .rank.rB { color: #80c0ff; } .rank.rC { color: #aaa; }
+.result.lose h2 { color: #ff6060; }
+.newbest { color: #9fd; font-weight: 700; }
