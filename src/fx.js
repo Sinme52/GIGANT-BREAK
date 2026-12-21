@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rand, glowTexture } from './util.js';
+import { rand, glowTexture, hot } from './util.js';
 
 // 火花・炎・煙はスプライトを使い回す（object pooling）。
 class SpritePool {
@@ -10,6 +10,7 @@ class SpritePool {
       const s = new THREE.Sprite(m);
       s.visible = false;
       scene.add(s);
+      this.gain = blending === THREE.AdditiveBlending ? 2.2 : 1;
       this.items.push({ s, vel: new THREE.Vector3(), life: 0, max: 1, s0: 1, s1: 1, grav: 0, drag: 0, alpha: 1 });
     }
     this.i = 0;
@@ -73,7 +74,7 @@ export class FX {
     it.s0 = o.s0 ?? 1; it.s1 = o.s1 ?? it.s0;
     it.grav = o.grav ?? 0; it.drag = o.drag ?? 0;
     it.alpha = o.alpha ?? 1;
-    it.s.material.color.set(o.color ?? 0xffffff);
+    it.s.material.color.set(o.color ?? 0xffffff).multiplyScalar(pool.gain);
     it.s.material.opacity = 0;
     it.s.visible = true;
     it.s.scale.setScalar(it.s0);
@@ -130,8 +131,8 @@ export class FX {
   // 地面の予告円。fill が 0→1 で広がり、1 で発動。
   marker(pos, radius, dur, color = 0xff3020) {
     const g = new THREE.Group();
-    const fill = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }));
-    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
+    const fill = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color: hot(color, 1.5), transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }));
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: hot(color, 2), transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
     g.add(fill, ring);
     g.position.set(pos.x, 0.15, pos.z);
     ring.scale.setScalar(radius);
@@ -143,7 +144,7 @@ export class FX {
   }
   // 地面の帯（突進やビームの予告）
   lane(a, b, width, dur, color = 0xff3020) {
-    const m = new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false }));
+    const m = new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({ color: hot(color, 1.5), transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false }));
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     m.position.set((a.x + b.x) / 2, 0.12, (a.z + b.z) / 2);
     m.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
@@ -155,7 +156,7 @@ export class FX {
   }
   // 2 点を結ぶ光の棒（ビーム、照準線）
   beamMesh(color, thickness) {
-    const m = new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    const m = new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({ color: hot(color), transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
     m.userData.th = thickness;
     this.scene.add(m);
     return m;
@@ -169,7 +170,7 @@ export class FX {
   // 地面を広がる衝撃波の見た目
   ringMesh(color = 0xffb070) {
     const geo = new THREE.CylinderGeometry(1, 1, 1, 48, 1, true);
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: hot(color), transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
     this.scene.add(m);
     return m;
   }

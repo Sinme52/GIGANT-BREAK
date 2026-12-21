@@ -9,6 +9,11 @@ import { UI } from './ui.js';
 import { Borg, BORG_INFO } from './bosses/borg.js';
 import { Vesper, VESPER_INFO } from './bosses/vesper.js';
 import { Maestro, MAESTRO_INFO } from './bosses/maestro.js';
+import { loadModels } from './models.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const BOSSES = {
   borg: { cls: Borg, info: BORG_INFO },
@@ -19,18 +24,29 @@ const MAX_DT = 0.05; // 重い瞬間に 1 フレームで進みすぎないた�
 
 // ---- 描画の準備 ----
 const container = document.getElementById('game');
+const LOW = /[?&]lowgfx/.test(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: /[?&]test/.test(location.search) });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = !/[?&]lowgfx/.test(location.search);
+renderer.shadowMap.enabled = !LOW;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 2000);
+// 光の滲み（ブルーム）。明るさが閾値を超えた所だけがにじむ。?lowgfx で切る
+let composer = null, bloom = null;
+if (!LOW) {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.55, 0.45, 1.6);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
+  composer?.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 });
@@ -51,6 +67,9 @@ G.world = new World(scene, renderer);
 G.fx = new FX(scene);
 G.combat = new Combat(G);
 G.ui = new UI(document.getElementById('ui'));
+G.bloom = bloom;
+G.ui.screen('<div class="loading">機体を組み立て中…</div>');
+await loadModels('./models/');
 G.player = new Player(G);
 G.cam = new CameraRig(camera);
 
@@ -120,6 +139,7 @@ function spawnBoss(id) {
   G.bossId = id;
   const B = BOSSES[id];
   G.world.setTheme(B.info.theme);
+  if (G.bloom) G.bloom.threshold = G.world.theme.bloom ?? 1.6;
   G.boss = new B.cls(G);
 }
 
@@ -234,7 +254,7 @@ function frame(now) {
   if (G.hitstopT > 0) { G.hitstopT -= rdt; dt = 0; } // ヒットストップ
   if (G.state === 'paused') dt = 0;
   step(dt, rdt);
-  renderer.render(scene, camera);
+  if (composer) composer.render(rdt); else renderer.render(scene, camera);
   G.input.endFrame(rdt);
 }
 

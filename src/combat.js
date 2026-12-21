@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { segSphere, distPointSeg, rand, glow } from './util.js';
+import { segSphere, distPointSeg, rand, glow, hot } from './util.js';
 
 const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
@@ -38,8 +38,8 @@ export class Combat {
     this.hazards = []; // 敵の攻撃
     this.timers = [];
     this.pickups = [];
-    this.tracerMat = new THREE.MeshBasicMaterial({ color: 0xfff0a0, toneMapped: false });
-    this.missileMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    this.tracerMat = new THREE.MeshBasicMaterial({ color: hot(0xfff0a0, 4), toneMapped: false });
+    this.missileMat = new THREE.MeshBasicMaterial({ color: hot(0xffffff, 4), toneMapped: false });
   }
 
   get targets() { return this.G.boss ? this.G.boss.hittables() : []; }

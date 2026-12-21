@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Boss } from '../boss.js';
 import { mat, glow, box, cyl, group, sphere, rand, damp, clamp, yawTo, angleDiff, approachAngle, hdist, TAU } from '../util.js';
+import { attach, findMesh } from '../models.js';
 
 // ヴェスパー: 剣士型の人型ロボ。速く、構えを見せてから斬り込む。一騎打ちを好む気取った騎士。
 export const VESPER_INFO = {
@@ -73,62 +74,45 @@ export class Vesper extends Boss {
   }
 
   build() {
-    const white = mat(0xe6e8f0, { metalness: 0.5, roughness: 0.4 });
-    const navy = mat(0x233a6a, { metalness: 0.5, roughness: 0.5 });
-    const gold = mat(0xd4a640, { metalness: 0.8, roughness: 0.35 });
-    const dark = mat(0x1b1d24, { metalness: 0.6, roughness: 0.6 });
-    const bladeMat = mat(0x80f4ff, { emissive: 0x30d0ff, emissiveIntensity: 1.6, metalness: 0.2, roughness: 0.2 });
-
     const hips = this.hips = group(this.root, 0, 10.4, 0);
-    const pelvisMeshes = [box(hips, 4, 2, 2.6, navy, 0, 0, 0), box(hips, 4.4, 0.5, 2.8, gold, 0, 0.9, 0)];
-    // 腰布のような前垂れ
-    pelvisMeshes.push(box(hips, 2.2, 3, 0.4, navy, 0, -1.6, 1.3, 0.15, 0, 0));
+    const pelvisMeshes = [attach(hips, 'ves_pelvis')];
     // 脚
     this.legJ = [];
     const legMeshes = [];
     for (const s of [-1, 1]) {
       const hip = group(hips, s * 1.4, -0.6, 0);
-      legMeshes.push(box(hip, 1.7, 4.8, 1.9, white, 0, -2.4, 0));
-      legMeshes.push(box(hip, 1.9, 1.2, 2.1, navy, 0, -0.3, 0));
+      legMeshes.push(attach(hip, 'ves_thigh'));
       const knee = group(hip, 0, -4.8, 0);
-      legMeshes.push(box(knee, 1.9, 1.4, 2.4, gold, 0, 0, 0.3));
-      legMeshes.push(box(knee, 1.5, 4.6, 1.7, white, 0, -2.4, 0));
-      legMeshes.push(box(knee, 1.9, 0.8, 3.6, navy, 0, -4.7, 0.5));
+      legMeshes.push(attach(knee, 'ves_shin'));
       this.legJ.push({ hip, knee, s });
     }
     // 胴
     const torso = this.torso = group(hips, 0, 1, 0);
-    const torsoMeshes = [box(torso, 2.4, 2.2, 2.0, dark, 0, 1, 0)];
+    const torsoMeshes = [attach(torso, 'ves_waist')];
     const chest = this.chest = group(torso, 0, 2.4, 0);
-    torsoMeshes.push(box(chest, 5, 3.6, 3, white, 0, 1.6, -0.2));
-    torsoMeshes.push(box(chest, 5.4, 0.6, 3.2, gold, 0, 3.3, -0.2));
+    torsoMeshes.push(attach(chest, 'ves_chest'));
     // 胸の弱点と、それを覆う胸板
-    const coreMesh = sphere(chest, 1.1, mat(0x60f0ff, { emissive: 0x20c0ff, emissiveIntensity: 1.5 }), 0, 1.6, 1.0, 12);
-    this.coreGlow = coreMesh;
+    const corePiece = attach(chest, 'ves_core');
+    this.coreGlow = findMesh(corePiece, (m) => m.material.emissive.getHex() !== 0);
+    this.coreGlowBase = this.coreGlow.material.emissiveIntensity;
     this.plates = [];
     for (const s of [-1, 1]) {
       const pg = group(chest, s * 1.3, 1.6, 1.4);
-      torsoMeshes.push(box(pg, 2.5, 3.2, 0.6, white, -s * 0.05, 0, 0));
-      torsoMeshes.push(box(pg, 0.3, 3.2, 0.7, gold, -s * 1.15, 0, 0.05));
+      torsoMeshes.push(attach(pg, s > 0 ? 'ves_plate_L' : 'ves_plate_R'));
       this.plates.push({ pg, s });
     }
-    // 頭と羽飾り
+    // 頭
     const head = this.head = group(chest, 0, 3.9, 0.2);
-    torsoMeshes.push(box(head, 1.6, 1.8, 1.9, white, 0, 0.6, 0));
-    box(head, 1.3, 0.25, 0.2, glow(0x80f4ff), 0, 0.7, 0.98);
-    torsoMeshes.push(box(head, 0.3, 1.8, 2.6, gold, 0, 1.9, -0.4, -0.3, 0, 0));
-    torsoMeshes.push(box(head, 0.2, 0.9, 0.9, navy, 0.85, 0.9, 0));
-    torsoMeshes.push(box(head, 0.2, 0.9, 0.9, navy, -0.85, 0.9, 0));
+    torsoMeshes.push(attach(head, 'ves_head'));
     // マント
     const cape = this.cape = group(chest, 0, 3, -1.8);
-    torsoMeshes.push(box(cape, 4.6, 8, 0.25, mat(0x8a1c2c, { metalness: 0.1, roughness: 0.9 }), 0, -4, 0));
+    torsoMeshes.push(attach(cape, 'ves_cape'));
     // 背中のスラスター
     this.flames = [];
     const thrMeshes = [];
     for (const s of [-1, 1]) {
       const tg = group(chest, s * 1.6, 2.2, -1.9, -0.5, 0, s * 0.25);
-      thrMeshes.push(cyl(tg, 0.7, 0.9, 3.2, navy, 0, 0, 0));
-      thrMeshes.push(cyl(tg, 0.95, 0.95, 0.5, gold, 0, -1.4, 0));
+      thrMeshes.push(attach(tg, 'ves_thruster'));
       const f = new THREE.Mesh(new THREE.ConeGeometry(0.75, 4, 10), glow(0x70d8ff, 0.85));
       f.rotation.x = Math.PI;
       f.position.y = -3.6;
@@ -139,25 +123,27 @@ export class Vesper extends Boss {
     // 腕
     const arm = (s) => {
       const sh = group(chest, s * 3.1, 2.6, 0);
-      const meshes = [box(sh, 2.4, 1.7, 2.9, navy, s * 0.3, 0.4, 0), box(sh, 2.6, 0.4, 3.1, gold, s * 0.3, 1.3, 0)];
-      meshes.push(box(sh, 1.2, 3.6, 1.2, white, 0, -2, 0));
+      const meshes = [attach(sh, s > 0 ? 'ves_upperarm_L' : 'ves_upperarm_R')];
       const el = group(sh, 0, -3.8, 0);
-      meshes.push(box(el, 1.4, 3.4, 1.5, white, 0, -1.7, 0));
+      meshes.push(attach(el, 'ves_forearm'));
       const hand = group(el, 0, -3.6, 0);
-      meshes.push(box(hand, 1, 1, 1, dark, 0, 0, 0));
+      meshes.push(attach(hand, 'ves_hand'));
       return { sh, el, hand, meshes };
     };
     this.armL = arm(1);
     this.armR = arm(-1);
     // 剣
     const bladeG = this.bladeG = group(this.armR.hand, 0, 0, 0);
-    const bladeMeshes = [box(bladeG, 0.5, 0.5, 2.2, gold, 0, 0, 0.6), box(bladeG, 2.2, 0.4, 0.5, gold, 0, 0, 1.6)];
+    const bladeMeshes = [attach(bladeG, 'ves_hilt')];
     this.bladeBody = group(bladeG, 0, 0, 1.8);
-    bladeMeshes.push(box(this.bladeBody, 0.35, 1.3, 13, bladeMat, 0, 0, 6.5));
+    const bladePiece = attach(this.bladeBody, 'ves_blade');
+    bladeMeshes.push(bladePiece);
+    this.bladeMesh = findMesh(bladePiece, (m) => m.material.emissive.getHex() !== 0);
+    this.bladeGlowBase = this.bladeMesh.material.emissiveIntensity;
     this.bladeTip = group(this.bladeBody, 0, 0, 13);
     // 盾
     const shieldG = group(this.armL.el, 1.0, -1.8, 0.4);
-    const shieldMeshes = [box(shieldG, 0.6, 7.5, 4.8, white, 0, 0, 0), box(shieldG, 0.7, 5.5, 0.6, gold, 0.1, 0, 0), box(shieldG, 0.7, 0.6, 3.6, gold, 0.1, 1, 0), box(shieldG, 0.4, 7.9, 5.2, navy, -0.2, 0, 0)];
+    const shieldMeshes = [attach(shieldG, 'ves_shield')];
     this.shieldG = shieldG;
 
     // 部位
@@ -186,7 +172,7 @@ export class Vesper extends Boss {
       onBreak: () => this.radio('legBroken', true),
     });
     this.addPart({
-      name: 'core', label: '胸部コア', isCore: true, meshes: [coreMesh], hp: 1, breakable: false, listed: false,
+      name: 'core', label: '胸部コア', isCore: true, meshes: [corePiece], hp: 1, breakable: false, listed: false,
       colliders: [{ obj: chest, off: new THREE.Vector3(0, 1.6, 1.4), r: 1.6 }],
     });
     this.coreAnchor = group(chest, 0, 1.0, 4.4);
@@ -419,10 +405,10 @@ export class Vesper extends Boss {
     // 胸板の開閉と光
     const open = this.down ? 1 : 0;
     for (const p of this.plates) p.pg.rotation.y = damp(p.pg.rotation.y, p.s * open * 1.6, 5, dt);
-    this.coreGlow.material.emissiveIntensity = (this.down ? 3 : 0.8) + Math.sin(G.time * 10) * 0.3;
+    this.coreGlow.material.emissiveIntensity = this.coreGlowBase * ((this.down ? 3 : 0.8) + Math.sin(G.time * 10) * 0.3);
     // 剣の光は構え中に強く
-    const bm = this.blade.meshes[2]?.material;
-    if (bm && !this.blade.broken) bm.emissiveIntensity = this.vulnerable ? 3 + Math.sin(G.time * 40) : 1.6;
+    const bm = this.bladeMesh.material;
+    if (bm && !this.blade.broken) bm.emissiveIntensity = this.bladeGlowBase * (this.vulnerable ? 2 + Math.sin(G.time * 40) * 0.6 : 1);
     for (const f of this.flames) { f.visible = this.canDash && flame > 0; f.scale.set(1, flame * (0.8 + Math.random() * 0.4), 1); }
   }
 

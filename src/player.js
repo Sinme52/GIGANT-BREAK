@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, mat, glow, box, cyl, group, sphere, approachAngle, rand } from './util.js';
 import { ARENA_R } from './world.js';
+import { attach } from './models.js';
 
 // 調整用の数値（遊びながら変える前提）
 export const P = {
@@ -69,39 +70,29 @@ export class Player {
   }
 
   buildModel() {
-    const white = mat(0xd8dde0, { metalness: 0.45, roughness: 0.5 });
-    const teal = mat(0x1d8a8a, { metalness: 0.4, roughness: 0.5 });
-    const dark = mat(0x2a2e33, { metalness: 0.6, roughness: 0.6 });
-    const eye = glow(0x80fff0);
     this.root = group(null);
     const body = this.body = group(this.root, 0, 0, 0);
     // 脚
     this.legs = [];
     for (const s of [-1, 1]) {
       const hip = group(body, s * 0.8, 2.3, 0);
-      box(hip, 0.7, 1.4, 0.8, dark, 0, -0.6, 0);
+      attach(hip, 'pl_thigh');
       const knee = group(hip, 0, -1.3, 0.1);
-      box(knee, 0.8, 1.2, 1.0, white, 0, -0.5, 0);
-      const foot = box(knee, 1.0, 0.4, 1.6, teal, 0, -1.1, 0.2);
+      attach(knee, 'pl_shin');
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 8), glow(0x60d0ff, 0.8));
       flame.rotation.x = Math.PI;
       flame.position.set(0, -2.1, 0);
       knee.add(flame);
-      this.legs.push({ hip, knee, flame, foot });
+      this.legs.push({ hip, knee, flame });
     }
     // 胴と頭
     const torso = this.torso = group(body, 0, 2.6, 0);
-    box(torso, 2.2, 1.6, 1.5, white, 0, 0.6, 0);
-    box(torso, 1.6, 0.6, 1.2, dark, 0, -0.3, 0);
-    box(torso, 2.4, 0.5, 1.2, teal, 0, 1.25, -0.1);
+    attach(torso, 'pl_torso');
     const head = group(torso, 0, 1.75, 0.1);
-    box(head, 0.9, 0.6, 1.0, white, 0, 0, 0);
-    box(head, 0.7, 0.18, 0.1, eye, 0, 0.02, 0.52);
-    box(head, 0.12, 0.7, 0.12, dark, 0.35, 0.45, -0.2);
-    // 背中のスラスター
+    attach(head, 'pl_head');
+    // 背中のスラスターの炎
     this.backFlames = [];
     for (const s of [-1, 1]) {
-      cyl(torso, 0.22, 0.3, 0.9, teal, s * 0.6, 0.6, -0.9, Math.PI / 2 + 0.4, 0, 0, 8);
       const f = new THREE.Mesh(new THREE.ConeGeometry(0.4, 2.2, 8), glow(0x60d0ff, 0.85));
       f.position.set(s * 0.6, 0.1, -1.6);
       f.rotation.x = -Math.PI / 2 - 0.4;
@@ -110,20 +101,17 @@ export class Player {
     }
     // 右腕のライフル
     const armR = this.armR = group(torso, -1.4, 0.8, 0);
-    box(armR, 0.6, 0.6, 0.6, teal, 0, 0, 0);
-    box(armR, 0.55, 0.55, 1.6, white, 0, -0.2, 0.6);
-    box(armR, 0.35, 0.45, 2.6, dark, 0, -0.25, 1.8);
+    attach(armR, 'pl_armR');
     this.muzzle = group(armR, 0, -0.25, 3.2);
     // 左肩のミサイルポッド
     const pod = group(torso, 1.35, 1.3, -0.1);
-    box(pod, 0.9, 0.8, 1.6, teal, 0, 0, 0);
-    for (let i = 0; i < 3; i++) box(pod, 0.18, 0.18, 0.1, dark, -0.25 + i * 0.25, 0.15, 0.8);
+    attach(pod, 'pl_pod');
     this.podMuzzle = group(pod, 0, 0.2, 0.9);
     // 左腕のパイルバンカー
     const armL = this.armL = group(torso, 1.4, 0.5, 0);
-    box(armL, 0.6, 0.6, 0.6, teal, 0, 0, 0);
-    box(armL, 0.7, 0.7, 1.8, dark, 0, -0.3, 0.7);
-    this.pile = cyl(armL, 0.18, 0.18, 2.0, white, 0, -0.3, 1.4, Math.PI / 2, 0, 0, 8);
+    attach(armL, 'pl_armL');
+    this.pile = group(armL, 0, -0.3, 1.4);
+    attach(this.pile, 'pl_pile');
     this.pile.userData.base = 1.4;
     this.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   }

@@ -115,3 +115,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .rank.rS { color: #ffd040; text-shadow: 0 0 20px #ff9000; } .rank.rA { color: #ff9060; } .rank.rB { color: #80c0ff; } .rank.rC { color: #aaa; }
 .result.lose h2 { color: #ff6060; }
 .newbest { color: #9fd; font-weight: 700; }
+
+.loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; letter-spacing: 0.2em; color: #f0d8a8; background: #120d0a; }

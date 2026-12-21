@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Boss } from '../boss.js';
 import { Hittable } from '../combat.js';
+import { attach, findMesh } from '../models.js';
 import { mat, glow, box, cyl, group, sphere, rand, damp, clamp, yawTo, hdist, TAU } from '../util.js';
 
 // マエストロ: 空に浮かぶ指揮官機。自分では戦わず、ドローンと砲台を「指揮」する。臆病で尊大。
@@ -42,15 +43,10 @@ class Drone extends Hittable {
   constructor(boss, pos) {
     const G = boss.G;
     const g = new THREE.Group();
-    const m1 = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.6, 0.7, 8), mat(0x2a1a30, { metalness: 0.6, unique: true }));
-    const m2 = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), glow(0xff60d0));
-    m2.position.y = -0.2;
-    m2.position.z = 0.9;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.12, 4, 16), glow(0xff60d0, 0.8));
-    ring.rotation.x = Math.PI / 2;
-    g.add(m1, m2, ring);
+    const piece = attach(g, 'drone');
+    const m1 = findMesh(piece, (m) => m.material.emissive.getHex() === 0);
+    m1.material = m1.material.clone();
     g.position.copy(pos);
-    m1.castShadow = true;
     G.scene.add(g);
     super({ name: 'drone', label: 'ドローン', colliders: [{ obj: g, r: 1.7 }], hp: 30, armor: 1, solid: false });
     this.boss = boss;
@@ -127,42 +123,32 @@ export class Maestro extends Boss {
   }
 
   build() {
-    const black = mat(0x1c1622, { metalness: 0.7, roughness: 0.4 });
-    const plum = mat(0x6a1f5a, { metalness: 0.5, roughness: 0.45 });
-    const gold = mat(0xd9b050, { metalness: 0.85, roughness: 0.3 });
     const pink = glow(0xff60d0);
-
     const disc = this.disc = group(this.root, 0, 0, 0);
-    const hullMeshes = [
-      cyl(disc, 12, 10, 2.6, black, 0, 0, 0, 0, 0, 0, 24),
-      cyl(disc, 9, 12, 1.2, plum, 0, 1.9, 0, 0, 0, 0, 24),
-      cyl(disc, 7, 5, 1.6, plum, 0, -2, 0, 0, 0, 0, 16),
-    ];
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(12, 0.45, 6, 40), gold);
-    rim.rotation.x = Math.PI / 2;
-    disc.add(rim);
-    hullMeshes.push(rim);
+    const hullMeshes = [attach(disc, 'mae_disc')];
     // 縁のライト
     this.rimLights = [];
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * TAU;
-      const l = sphere(disc, 0.35, glow(0xff60d0), Math.sin(a) * 12.3, 0.3, Math.cos(a) * 12.3, 6);
+      const l = sphere(disc, 0.35, pink, Math.sin(a) * 12.3, 0.3, Math.cos(a) * 12.3, 6);
+      l.castShadow = false;
       this.rimLights.push(l);
     }
     // 頂部のドームと炉心
     const dome = this.dome = group(disc, 0, 2.5, 0);
-    const coreMesh = sphere(dome, 3, mat(0xffd060, { emissive: 0xffb020, emissiveIntensity: 1.2 }), 0, 1.2, 0, 16);
-    this.coreGlow = coreMesh;
+    const corePiece = attach(dome, 'mae_core');
+    this.coreGlow = findMesh(corePiece, (m) => m.material.emissive.getHex() !== 0);
+    this.coreGlowBase = this.coreGlow.material.emissiveIntensity;
     this.ribs = [];
     for (let i = 0; i < 6; i++) {
       const rg = group(dome, 0, 0, 0, 0, (i / 6) * TAU, 0);
-      const rib = box(rg, 0.6, 5.2, 0.9, gold, 0, 2.2, 3.2, -0.55, 0, 0);
-      hullMeshes.push(rib);
+      const rib = group(rg, 0, 2.2, 3.2, -0.55, 0, 0);
+      hullMeshes.push(attach(rib, 'mae_rib'));
       this.ribs.push(rg);
     }
     // 指揮棒
     const baton = this.baton = group(dome, 0, 4.4, 0);
-    hullMeshes.push(cyl(baton, 0.15, 0.3, 9, gold, 0, 4.5, 0, 0, 0, 0, 6));
+    hullMeshes.push(attach(baton, 'mae_baton'));
     this.batonTip = sphere(baton, 0.6, glow(0xffffff), 0, 9.2, 0, 8);
 
     this.hull = this.addPart({
@@ -176,8 +162,7 @@ export class Maestro extends Boss {
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * TAU + Math.PI / 4;
       const tg = group(disc, Math.sin(a) * 6.5, -2.4, Math.cos(a) * 6.5);
-      tMeshes.push(box(tg, 1.8, 1.4, 1.8, black, 0, 0, 0));
-      tMeshes.push(cyl(tg, 0.4, 0.6, 1.6, gold, 0, -1.2, 0));
+      tMeshes.push(attach(tg, 'mae_turret'));
       const tip = group(tg, 0, -2.1, 0);
       this.turrets.push(tip);
     }
@@ -191,7 +176,7 @@ export class Maestro extends Boss {
     this.engines = [];
     for (const s of [-1, 1]) {
       const eg = group(disc, s * 9.5, -1.2, 0);
-      const em = [cyl(eg, 1.7, 1.7, 7, plum, 0, 0, 0, Math.PI / 2, 0, 0, 12), cyl(eg, 1.9, 1.9, 1, gold, 0, 0, 3, Math.PI / 2, 0, 0, 12)];
+      const em = [attach(eg, 'mae_engine')];
       const flame = new THREE.Mesh(new THREE.ConeGeometry(1.4, 5, 12), glow(0x80a0ff, 0.8));
       flame.rotation.x = -Math.PI / 2;
       flame.position.z = -5.8;
@@ -208,12 +193,7 @@ export class Maestro extends Boss {
     this.pods = [];
     for (let i = 0; i < 3; i++) {
       const pg = group(this.root, 0, 0, 0);
-      const pm = [sphere(pg, 2, plum, 0, 0, 0, 10)];
-      for (let k = 0; k < 4; k++) {
-        const a = (k / 4) * TAU;
-        pm.push(box(pg, 0.5, 0.5, 2.4, gold, Math.sin(a) * 1.8, 0, Math.cos(a) * 1.8, 0, a, 0));
-      }
-      sphere(pg, 0.8, pink, 0, 0, 0, 8).position.y = 1.6;
+      const pm = [attach(pg, 'mae_pod')];
       const link = this.G.fx.beamMesh(0xff60d0, 0.25);
       const part = this.addPart({
         name: 'pod' + i, label: '防壁ポッド' + 'ABC'[i], meshes: pm, hp: 130, armor: 1, coreShare: 0.05,
@@ -225,8 +205,21 @@ export class Maestro extends Boss {
 
     // シールドの泡
     const shieldMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(14.5, 32, 16),
-      new THREE.MeshBasicMaterial({ color: 0xff60d0, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+      new THREE.SphereGeometry(14.5, 48, 24),
+      // 縁ほど濃く、正面は透ける泡。中の機体が見えるように
+      new THREE.ShaderMaterial({
+        uniforms: { color: { value: new THREE.Color(0xff60d0) }, opacity: { value: 0.12 }, time: { value: 0 } },
+        vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP;
+          void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); vP = position; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+        fragmentShader: `uniform vec3 color; uniform float opacity; uniform float time; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+          void main(){
+            float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
+            float hex = 0.5 + 0.5 * sin(vP.y * 1.6 + time * 2.0) * sin(atan(vP.z, vP.x) * 18.0);
+            float a = f * 1.4 + 0.25 * hex * f + 0.01;
+            gl_FragColor = vec4(color * a * opacity * 5.0, 1.0);
+          }`,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide,
+      }),
     );
     disc.add(shieldMesh);
     this.shieldMesh = shieldMesh;
@@ -241,7 +234,7 @@ export class Maestro extends Boss {
     this.spot.target.position.set(0, -30, 0);
 
     this.addPart({
-      name: 'core', label: '指揮核', isCore: true, meshes: [coreMesh], hp: 1, breakable: false, listed: false,
+      name: 'core', label: '指揮核', isCore: true, meshes: [corePiece], hp: 1, breakable: false, listed: false,
       colliders: [{ obj: dome, off: new THREE.Vector3(0, 1.2, 0), r: 3.3 }],
     });
     this.coreAnchor = group(dome, 0, 6, 0);
@@ -430,12 +423,13 @@ export class Maestro extends Boss {
     // シールドの見た目
     if (this.shield.enabled) {
       this.shield.flash = Math.max(0, this.shield.flash - dt * 4);
-      this.shieldMesh.material.opacity = 0.1 + this.shield.flash * 0.25 + Math.sin(G.time * 3) * 0.03;
+      this.shieldMesh.material.uniforms.opacity.value = 0.1 + this.shield.flash * 0.25 + Math.sin(G.time * 3) * 0.03;
+      this.shieldMesh.material.uniforms.time.value = G.time;
     }
     // ドームの開閉
     const open = this.down ? 1 : 0;
     for (const r of this.ribs) r.children[0].rotation.x = damp(r.children[0].rotation.x, -0.55 + open * 1.2, 3, dt);
-    this.coreGlow.material.emissiveIntensity = (this.down ? 3 : 1) + Math.sin(G.time * 6) * 0.3;
+    this.coreGlow.material.emissiveIntensity = this.coreGlowBase * ((this.down ? 3 : 1) + Math.sin(G.time * 6) * 0.3);
     const blink = Math.floor(G.time * 6);
     this.rimLights.forEach((l, i) => { l.visible = this.down ? (blink + i) % 2 === 0 : (blink + i) % 4 !== 0; });
     if (this.down && Math.random() < dt * 8) G.fx.smoke(pos.clone().add(new THREE.Vector3(rand(-8, 8), 1, rand(-8, 8))), 5, 0x2a2026, 2);

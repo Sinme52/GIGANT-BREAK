@@ -72,8 +72,11 @@ export function mat(color, opts = {}) {
   if (!opts.unique) matCache.set(key, m);
   return m;
 }
-export function glow(color, opacity = 1) {
-  return new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, toneMapped: false });
+// 光るものの色。光の滲み（ブルーム）が出るよう、明るさを 1 より上げておく
+export const GLOW_GAIN = 3;
+export function hot(color, gain = GLOW_GAIN) { return new THREE.Color(color).multiplyScalar(gain); }
+export function glow(color, opacity = 1, gain = GLOW_GAIN) {
+  return new THREE.MeshBasicMaterial({ color: hot(color, gain), transparent: opacity < 1, opacity, toneMapped: false });
 }
 
 function finish(mesh, parent, x, y, z, rx, ry, rz) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Boss } from '../boss.js';
 import { mat, glow, box, cyl, group, sphere, rand, damp, clamp, yawTo, angleDiff, approachAngle, hdist } from '../util.js';
+import { attach, findMesh } from '../models.js';
 
 // ボルグ: 四脚の移動要塞。遅く硬く、手順どおりに撃ってくる律儀な老兵。
 export const BORG_INFO = {
@@ -49,21 +50,8 @@ export class Borg extends Boss {
   }
 
   build() {
-    const armor = mat(0x9a8a5c, { metalness: 0.5, roughness: 0.65 });
-    const armor2 = mat(0x7d7048, { metalness: 0.5, roughness: 0.7 });
-    const dark = mat(0x3d3b35, { metalness: 0.6, roughness: 0.6 });
-    const stripe = mat(0xd0702a, { metalness: 0.3, roughness: 0.6 });
-    const eye = glow(0xffd040);
-
     const body = this.body = group(this.root, 0, 13, 0);
-    const hullMeshes = [
-      box(body, 14, 6, 22, armor, 0, 0, 0),
-      box(body, 12, 2, 18, armor2, 0, 3.6, -1),
-      box(body, 14.4, 0.8, 4, stripe, 0, 1.5, 9),
-      box(body, 10, 3, 4, dark, 0, -2, 10.5, 0.3, 0, 0),
-      box(body, 4, 1.2, 1.2, eye, 0, 0.5, 11.2),
-    ];
-    for (let i = 0; i < 4; i++) hullMeshes.push(box(body, 1, 1, 18, dark, -6 + i * 4, -3.2, 0));
+    const hullMeshes = [attach(body, 'borg_hull')];
     this.hull = this.addPart({
       name: 'hull', label: '装甲', meshes: hullMeshes, hp: 1e9, armor: 0.15, breakable: false, listed: false, coreShare: 0.5, staggerMul: 0.4,
       colliders: [{ obj: body, off: new THREE.Vector3(0, 0, -6.5), r: 5.6 }, { obj: body, off: new THREE.Vector3(0, 0, 0), r: 6 }, { obj: body, off: new THREE.Vector3(0, 0, 6.5), r: 5.6 }],
@@ -77,14 +65,8 @@ export class Borg extends Boss {
     ];
     legDefs.forEach((d, i) => {
       const hip = group(body, d.s * 6.5, -1, d.z * 8);
-      const meshes = [];
-      meshes.push(box(hip, 3, 3, 3, dark, 0, 0, 0));
-      meshes.push(box(hip, 8.5, 2.4, 2.6, armor, d.s * 4.2, 1.1, 0, 0, 0, d.s * 0.26));
       const knee = group(hip, d.s * 8, 2.2, 0);
-      meshes.push(box(knee, 3.2, 3.2, 3.2, dark, 0, 0, 0));
-      meshes.push(box(knee, 2.6, 13, 2.8, armor2, 0, -7, 0));
-      meshes.push(box(knee, 2.9, 1, 2.9, stripe, 0, -4, 0));
-      meshes.push(box(knee, 4.6, 1.4, 5, dark, 0, -13.7, 0.4));
+      const meshes = [attach(hip, d.s > 0 ? 'borg_upper_L' : 'borg_upper_R'), attach(knee, 'borg_lower')];
       const part = this.addPart({
         name: 'leg' + i, label: d.label, meshes, hp: 300, armor: 1, staggerMul: 0.04, breakStagger: 42, coreShare: 0.08,
         colliders: [{ obj: knee, off: new THREE.Vector3(0, -1, 0), r: 2.6 }, { obj: knee, off: new THREE.Vector3(0, -6.5, 0), r: 2.3 }, { obj: knee, off: new THREE.Vector3(0, -11.5, 0), r: 2.3 }],
@@ -99,10 +81,8 @@ export class Borg extends Boss {
 
     // 主砲の砲塔
     const turret = this.turret = group(body, 0, 4.6, 2);
-    const tm = [box(turret, 8, 3.4, 8, armor, 0, 0, 0), box(turret, 6, 1, 6, dark, 0, 2, -0.5), box(turret, 8.2, 0.6, 2, stripe, 0, 0.6, 3)];
     const barrel = this.barrel = group(turret, 0, 0.6, 3.5);
-    tm.push(cyl(barrel, 0.9, 1.2, 16, dark, 0, 0, 8, Math.PI / 2, 0, 0, 10));
-    tm.push(cyl(barrel, 1.4, 1.4, 2.4, armor2, 0, 0, 15, Math.PI / 2, 0, 0, 10));
+    const tm = [attach(turret, 'borg_turret'), attach(barrel, 'borg_barrel')];
     this.muzzle = group(barrel, 0, 0, 16.5);
     this.cannon = this.addPart({
       name: 'cannon', label: '主砲', meshes: tm, hp: 380, armor: 0.85, staggerMul: 0.04, breakStagger: 22,
@@ -114,10 +94,8 @@ export class Borg extends Boss {
     this.pods = [];
     for (const s of [-1, 1]) {
       const pod = group(body, s * 8.6, 2.2, -4);
-      const pm = [box(pod, 4, 4, 7.5, armor2, 0, 0, 0), box(pod, 4.2, 0.6, 7.7, stripe, 0, 1.2, 0)];
-      for (let k = 0; k < 3; k++) pm.push(cyl(pod, 0.7, 0.7, 2.4, dark, 0, 2.6, -2.2 + k * 2.2));
       const part = this.addPart({
-        name: 'pod' + s, label: s < 0 ? '右迫撃砲' : '左迫撃砲', meshes: pm, hp: 230, armor: 1, staggerMul: 0.04, breakStagger: 15,
+        name: 'pod' + s, label: s < 0 ? '右迫撃砲' : '左迫撃砲', meshes: [attach(pod, 'borg_pod')], hp: 230, armor: 1, staggerMul: 0.04, breakStagger: 15,
         colliders: [{ obj: pod, off: new THREE.Vector3(0, 0, -1.8), r: 3 }, { obj: pod, off: new THREE.Vector3(0, 0, 1.8), r: 3 }],
         onBreak: () => this.radio('podBroken', true),
       });
@@ -126,12 +104,8 @@ export class Borg extends Boss {
 
     // 機銃（前面の下）
     const gun = this.gun = group(body, 0, -3.4, 11.5);
-    const gm = [box(gun, 3, 2.2, 3, dark, 0, 0, 0)];
     this.gunSpin = group(gun, 0, 0, 1.5);
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      gm.push(cyl(this.gunSpin, 0.22, 0.22, 4, armor2, Math.cos(a) * 0.6, Math.sin(a) * 0.6, 2, Math.PI / 2, 0, 0, 6));
-    }
+    const gm = [attach(gun, 'borg_gun_base'), attach(this.gunSpin, 'borg_gun_barrels')];
     this.gunMuzzle = group(gun, 0, 0, 5.5);
     this.gunPart = this.addPart({
       name: 'gun', label: '機銃', meshes: gm, hp: 180, armor: 1, staggerMul: 0.04, breakStagger: 12,
@@ -141,16 +115,17 @@ export class Borg extends Boss {
 
     // 背中の炉心とハッチ
     const coreG = group(body, 0, 3.3, -8);
-    const coreMesh = sphere(coreG, 2.4, mat(0xff5020, { emissive: 0xff3010, emissiveIntensity: 1.2 }), 0, -0.6, 0, 14);
-    this.coreGlow = coreMesh;
+    const corePiece = attach(coreG, 'borg_core');
+    this.coreGlow = findMesh(corePiece, (m) => m.material.emissive.getHex() !== 0);
+    this.coreGlowBase = this.coreGlow.material.emissiveIntensity;
     this.hatches = [];
     for (const s of [-1, 1]) {
       const h = group(coreG, s * 3, 1.2, 0);
-      box(h, 3, 0.7, 6, armor, -s * 1.5, 0, 0);
+      attach(h, s > 0 ? 'borg_hatch_L' : 'borg_hatch_R');
       this.hatches.push({ h, s });
     }
     this.addPart({
-      name: 'core', label: '炉心', isCore: true, meshes: [coreMesh], hp: 1, breakable: false, listed: false,
+      name: 'core', label: '炉心', isCore: true, meshes: [corePiece], hp: 1, breakable: false, listed: false,
       colliders: [{ obj: coreG, off: new THREE.Vector3(0, -0.4, 0), r: 3.0 }],
     });
     this.coreAnchor = group(coreG, 0, 4.5, -1.5);
@@ -351,7 +326,7 @@ export class Borg extends Boss {
     // ハッチの開閉と炉心の光
     const open = this.down ? 1 : 0;
     for (const h of this.hatches) h.h.rotation.z = damp(h.h.rotation.z, h.s * open * 1.9, 4, dt);
-    this.coreGlow.material.emissiveIntensity = (this.down ? 2.5 : 0.6) + Math.sin(G.time * 8) * 0.3;
+    this.coreGlow.material.emissiveIntensity = this.coreGlowBase * ((this.down ? 2.5 : 0.6) + Math.sin(G.time * 8) * 0.3);
 
     // 歩く
     if (walk && this.legsAlive >= 3) {
