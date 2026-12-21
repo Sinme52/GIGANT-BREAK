@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, damp, mat, glow, box, cyl, group, sphere, approachAngle, rand } from './util.js';
+import { clamp, damp, mat, glow, box, cyl, group, sphere, approachAngle, rand, segSphere } from './util.js';
 import { ARENA_R } from './world.js';
 import { attach } from './models.js';
 
@@ -30,6 +30,12 @@ export const P = {
   PILE_DMG: 38,
   LATCH_RANGE: 15,
   COYOTE: 0.12,
+  // ロック先を中心に回る操作と自動攻撃
+  BLADE_RANGE: 7,       // 当たり判定の表面からこの距離まで近づくとブレード
+  BLADE_CD: 0.38,
+  BLADE_DMG: 26,
+  RANGED_MAX: 85,       // これより遠いと何もしない
+  HOP_MAX_V: 38,        // 高い所の部位へ跳び上がる速さの上限
 };
 
 export class Player {
@@ -60,6 +66,10 @@ export class Player {
     this.fireCd = 0;
     this.missileCd = 0;
     this.missileQueue = [];
+    this.bladeCd = 0;
+    this.slashT = 0;
+    this.orbitR = null;
+    this.mode = 'none';
     this.pileCd = 0;
     this.latched = null;
     this.dead = false;
@@ -113,6 +123,17 @@ export class Player {
     this.pile = group(armL, 0, -0.3, 1.4);
     attach(this.pile, 'pl_pile');
     this.pile.userData.base = 1.4;
+    // 左腕の光の刃（近づいたときだけ出す）
+    this.blade = new THREE.Group();
+    this.blade.position.set(0, -0.3, 1.0);
+    armL.add(this.blade);
+    const bm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 3.6), glow(0x80f0ff, 0.9));
+    bm.position.z = 2.0;
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 3.5), glow(0xffffff, 1, 4));
+    core.position.z = 2.0;
+    this.blade.add(bm, core);
+    this.blade.scale.z = 0.01;
+    this.blade.visible = false;
     this.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   }
 
@@ -173,33 +194,37 @@ export class Player {
     this.fireCd = Math.max(0, this.fireCd - dt);
     this.missileCd = Math.max(0, this.missileCd - dt);
     this.pileCd = Math.max(0, this.pileCd - dt);
+    this.bladeCd = Math.max(0, (this.bladeCd ?? 0) - dt);
+    this.slashT = Math.max(0, (this.slashT ?? 0) - dt);
     const controls = G.state === 'battle';
 
-    // 移動の入力（カメラの向き基準）
-    let mx = 0, mz = 0;
-    if (controls) {
-      if (input.isDown('KeyW')) mz += 1;
-      if (input.isDown('KeyS')) mz -= 1;
-      if (input.isDown('KeyA')) mx += 1;
-      if (input.isDown('KeyD')) mx -= 1;
-    }
-    const cy = cam.yaw;
-    const wish = new THREE.Vector3(
-      Math.sin(cy) * mz + Math.cos(cy) * mx, 0,
-      Math.cos(cy) * mz - Math.sin(cy) * mx,
-    );
+    // ロック先へ向かう向き（地面の上で）と、その右
+    const lp = G.lock.point;
+    let fx = lp.x - this.pos.x, fz = lp.z - this.pos.z;
+    const hd = Math.hypot(fx, fz);
+    if (hd > 0.01) { fx /= hd; fz /= hd; } else { fx = Math.sin(this.yaw); fz = Math.cos(this.yaw); }
+    const fwd = new THREE.Vector3(fx, 0, fz);
+    const right = new THREE.Vector3(-fz, 0, fx);
+
+    // 左右でロック先の周りを回り、上下で近づく・離れる。回るあいだは距離を保つ
+    const ax = controls ? input.axis() : { x: 0, y: 0 };
+    if (ax.y !== 0 || this.orbitR == null || ax.x === 0) this.orbitR = hd;
+    let radial = ax.y;
+    if (ax.y === 0 && ax.x !== 0) radial = clamp((hd - this.orbitR) * 0.3, -0.7, 0.7);
+    const wish = right.clone().multiplyScalar(ax.x).addScaledVector(fwd, radial);
     if (wish.lengthSq() > 1) wish.normalize();
+    if (ax.x !== 0) this.lastSide = Math.sign(ax.x);
 
     if (this.latched) {
-      this.updateLatched(dt, input);
+      this.updateLatched(dt, input, ax);
     } else {
-      // ダッシュ
-      if (controls && (input.consume('ShiftLeft') || input.consume('ShiftRight')) && this.dashCd <= 0 && this.en >= P.DASH_COST * 0.5) {
+      // 回避（ダッシュ中は無敵）
+      if (controls && input.consume('dodge') && this.dashCd <= 0 && this.en >= P.DASH_COST * 0.5) {
         this.en = Math.max(0, this.en - P.DASH_COST);
         this.enDelay = P.EN_DELAY;
         this.dashT = P.DASH_TIME;
         this.dashCd = P.DASH_TIME + 0.12;
-        this.dashDir.copy(wish.lengthSq() > 0.01 ? wish : new THREE.Vector3(Math.sin(cy), 0, Math.cos(cy))).normalize();
+        this.dashDir.copy(wish.lengthSq() > 0.01 ? wish : right.clone().multiplyScalar(this.lastSide ?? 1)).normalize();
         G.sound.play('dash');
         G.stats.dashes++;
       }
@@ -220,21 +245,7 @@ export class Player {
         if (diff.length() <= step) hv.copy(target); else hv.addScaledVector(diff.normalize(), step);
         this.vel.x = hv.x; this.vel.z = hv.z;
       }
-
-      // ジャンプとホバー（地面を離れて少しの間はジャンプできる: coyote time）
-      this.airT = this.grounded ? 0 : this.airT + dt;
-      const hoverHeld = controls && input.isDown('Space');
-      if (controls && this.airT < P.COYOTE && input.consume('Space')) {
-        this.vel.y = P.JUMP_V;
-        this.grounded = false;
-        this.airT = P.COYOTE;
-      } else if (hoverHeld && !this.grounded && this.en > 0 && this.vel.y < P.HOVER_MAX_UP) {
-        this.vel.y = Math.min(P.HOVER_MAX_UP, this.vel.y + P.HOVER_ACCEL * dt);
-        this.en = Math.max(0, this.en - P.HOVER_COST * dt);
-        this.enDelay = P.EN_DELAY;
-        this.hovering = true;
-        G.sound.play('jet');
-      } else this.hovering = false;
+      this.hovering = !this.grounded && this.vel.y > 0;
       if (this.dashT <= 0) this.vel.y -= P.GRAVITY * dt;
 
       this.pos.addScaledVector(this.vel, dt);
@@ -259,28 +270,12 @@ export class Player {
     this.enDelay -= dt;
     if (this.enDelay <= 0 && this.dashT <= 0) this.en = Math.min(100, this.en + (this.grounded || this.latched ? P.EN_REGEN : P.EN_REGEN_AIR) * dt);
 
-    // 向き: 照準の方向を向く
-    this.yaw = approachAngle(this.yaw, cy, dt * 14);
+    // 向き: いつもロック先を向く
+    this.yaw = approachAngle(this.yaw, Math.atan2(fx, fz), dt * 12);
 
-    // 射撃
-    if (controls && !this.latched) {
-      if (input.mouse.left && this.fireCd <= 0) {
-        this.fireCd = P.RIFLE_RATE;
-        this.muzzle.updateWorldMatrix(true, false);
-        const mp = new THREE.Vector3().setFromMatrixPosition(this.muzzle.matrixWorld);
-        const aim = G.aim.point.clone();
-        aim.x += rand(-0.25, 0.25); aim.y += rand(-0.25, 0.25); aim.z += rand(-0.25, 0.25);
-        G.combat.fireBullet(mp, aim, P.RIFLE_DMG);
-        G.fx.muzzle(mp);
-        G.sound.play('rifle');
-        this.armR.position.z = -0.25;
-      }
-      if ((input.mouse.right || input.consume('KeyQ')) && this.missileCd <= 0) {
-        this.missileCd = P.MISSILE_CD;
-        const tgt = G.aim.target ?? G.boss?.defaultTarget();
-        for (let i = 0; i < P.MISSILE_N; i++) this.missileQueue.push({ t: i * 0.07, target: tgt?.target ?? tgt, collider: tgt?.collider ?? tgt?.colliders?.[0] });
-      }
-    }
+    // 距離で決まる自動攻撃
+    this.mode = 'none';
+    if (controls && !this.latched) this.autoAttack(dt);
     for (let i = this.missileQueue.length - 1; i >= 0; i--) {
       const m = this.missileQueue[i];
       m.t -= dt;
@@ -289,15 +284,80 @@ export class Player {
       this.podMuzzle.updateWorldMatrix(true, false);
       const mp = new THREE.Vector3().setFromMatrixPosition(this.podMuzzle.matrixWorld);
       const dir = new THREE.Vector3(rand(-0.6, 0.6), 1, rand(-0.6, 0.6)).normalize();
-      if (m.target && m.collider) G.combat.fireMissile(mp, dir, m.target, m.collider, P.MISSILE_DMG);
-      else G.combat.fireMissile(mp, new THREE.Vector3(Math.sin(cy), 0.3, Math.cos(cy)).normalize(), null, null, P.MISSILE_DMG);
+      if (m.target && m.collider && m.target.active) G.combat.fireMissile(mp, dir, m.target, m.collider, P.MISSILE_DMG);
+      else G.combat.fireMissile(mp, new THREE.Vector3(fx, 0.3, fz).normalize(), null, null, P.MISSILE_DMG);
       G.sound.play('missile');
     }
 
     this.animate(dt);
   }
 
-  updateLatched(dt, input) {
+  // 近ければブレード、離れていれば射撃、遠すぎると何もしない
+  autoAttack() {
+    const G = this.G;
+    const t = G.lock.target, c = G.lock.collider();
+    if (!t || !c || !t.active) return;
+    const cc = this.center;
+    const d3 = cc.distanceTo(c.wp) - c.r;
+    const hdist = Math.hypot(c.wp.x - cc.x, c.wp.z - cc.z) - c.r;
+    const dy = c.wp.y - c.r * 0.5 - cc.y;
+    this.aimPitch = -Math.atan2(c.wp.y - cc.y - 0.8, Math.max(1, hdist + c.r)) * 0.9;
+    if (hdist <= P.BLADE_RANGE && d3 <= P.BLADE_RANGE + 1.5) {
+      this.mode = 'blade';
+      if (this.bladeCd <= 0) this.slash(t, c);
+    } else if (hdist <= P.BLADE_RANGE && dy > 3) {
+      // 高い所の部位には跳び上がって斬りかかる
+      this.mode = 'blade';
+      if (this.grounded && this.dashT <= 0) {
+        this.vel.y = Math.min(P.HOP_MAX_V, Math.sqrt(2 * P.GRAVITY * (dy + 1.5)));
+        this.grounded = false;
+        G.sound.play('jet');
+      }
+    } else if (d3 <= P.RANGED_MAX) {
+      this.mode = 'ranged';
+      if (this.fireCd <= 0) {
+        this.fireCd = P.RIFLE_RATE;
+        this.muzzle.updateWorldMatrix(true, false);
+        const mp = new THREE.Vector3().setFromMatrixPosition(this.muzzle.matrixWorld);
+        const aim = c.wp.clone();
+        const sp = Math.min(1.6, c.r * 0.45);
+        aim.x += rand(-sp, sp); aim.y += rand(-sp, sp); aim.z += rand(-sp, sp);
+        G.combat.fireBullet(mp, aim, P.RIFLE_DMG);
+        G.fx.muzzle(mp);
+        G.sound.play('rifle');
+        this.armR.position.z = -0.25;
+      }
+      if (this.missileCd <= 0) {
+        this.missileCd = P.MISSILE_CD;
+        for (let i = 0; i < P.MISSILE_N; i++) this.missileQueue.push({ t: i * 0.07, target: t, collider: c });
+      }
+    } else this.mode = 'far';
+  }
+
+  // ブレードの一振り。間にシールドや装甲があればそちらに当たる
+  slash(t, c) {
+    const G = this.G;
+    this.bladeCd = P.BLADE_CD;
+    this.slashT = 0.2;
+    this.slashSide = -(this.slashSide ?? 1);
+    const cc = this.center;
+    const hit = G.combat.sweep(cc, c.wp);
+    const target = hit ? hit.target : t;
+    const point = hit ? hit.point : c.wp.clone();
+    const dir = c.wp.clone().sub(cc).normalize();
+    const eff = target.hit(P.BLADE_DMG, point, dir, 'blade');
+    G.sound.play('blade');
+    G.fx.slash(this.center.addScaledVector(dir, 2.5), this.yaw, this.slashSide);
+    if (target.name === 'shield') return;
+    if (eff > 0) {
+      G.fx.sparks(point, 0x90f0ff, 8, 18, 0.5);
+      G.sound.play(eff >= P.BLADE_DMG * 0.6 ? 'hit' : 'armor');
+      G.ui.hitmarker(eff < P.BLADE_DMG * 0.6);
+      G.hitstop(0.03);
+    }
+  }
+
+  updateLatched(dt, input, ax) {
     const G = this.G;
     const a = this.latched;
     a.obj.updateWorldMatrix(true, false);
@@ -306,8 +366,9 @@ export class Player {
     this.vel.set(0, 0, 0);
     this.grounded = false;
     if (G.state !== 'battle') return;
-    if (input.consume('Space')) { this.unlatch(false); return; }
-    if ((input.mouse.left || input.consume('Mouse0')) && this.pileCd <= 0) {
+    // 回避か、下に倒すと離れる。それ以外は自動でパイルバンカーを打ち込み続ける
+    if (input.consume('dodge') || ax.y < -0.7) { this.unlatch(false); return; }
+    if (this.pileCd <= 0) {
       this.pileCd = P.PILE_CD;
       this.pile.position.z = this.pile.userData.base + 1.6;
       G.onPile(a);
@@ -354,46 +415,80 @@ export class Player {
     for (const f of this.backFlames) { f.visible = this.dashT > 0 || this.hovering; f.scale.set(1, fl * (this.dashT > 0 ? 2 : 1), 1); }
     this.armR.position.z = damp(this.armR.position.z, 0, 20, dt);
     // 照準の上下に腕を合わせる
-    this.armR.rotation.x = damp(this.armR.rotation.x, -G.cam.pitch * 0.9, 15, dt);
+    this.armR.rotation.x = damp(this.armR.rotation.x, this.aimPitch ?? 0, 15, dt);
     this.pile.position.z = damp(this.pile.position.z, this.pile.userData.base, 10, dt);
+    // 刃: 近接の間合いで伸び、斬るたびに腕を振る
+    const bladeOn = this.mode === 'blade' || this.slashT > 0;
+    this.blade.scale.z = damp(this.blade.scale.z, bladeOn ? 1 : 0.01, 14, dt);
+    this.blade.visible = this.blade.scale.z > 0.05;
+    const swing = this.slashT > 0 ? (this.slashT / 0.2) : 0;
+    this.armL.rotation.y = damp(this.armL.rotation.y, this.slashT > 0 ? (this.slashSide ?? 1) * (swing * 2.4 - 1.2) : 0, 30, dt);
+    this.armL.rotation.x = damp(this.armL.rotation.x, bladeOn ? -0.2 : 0, 10, dt);
     // 被弾後の無敵時間は点滅（約 10Hz）
     this.root.visible = this.iframe > 0 ? Math.floor(this.iframe * 20) % 2 === 0 : true;
   }
 }
 
-// 三人称カメラ。マウスで向きを変える
+// 三人称カメラ。自機の後ろから、自機とロック先の両方が入るように向ける
 export class CameraRig {
   constructor(camera) {
     this.camera = camera;
     this.yaw = 0;
     this.pitch = 0.08;
-    this.dist = 11;
+    this.dist = 13;
+    this.height = 4.5;
     this.pos = new THREE.Vector3();
     this.dir = new THREE.Vector3();
     this.right = new THREE.Vector3();
+    this.look = new THREE.Vector3();
     this.shake = 0;
     this.fov = 70;
   }
+  // すぐにその向きへ置く（戦闘の始め）
+  snap(player, lockPoint) {
+    this.yaw = Math.atan2(lockPoint.x - player.pos.x, lockPoint.z - player.pos.z);
+    this.look.copy(lockPoint);
+    this.snapped = false;
+  }
   update(dt, input, player, G) {
-    const { dx, dy } = input.takeMouse();
-    const s = input.sensitivity;
-    this.yaw -= dx * s;
-    this.pitch = clamp(this.pitch - dy * s, -0.75, 1.0);
-    // 矢印キーでも回せる（マウスが使えない環境向け）
-    if (input.isDown('ArrowLeft')) this.yaw += dt * 2.2;
-    if (input.isDown('ArrowRight')) this.yaw -= dt * 2.2;
-    if (input.isDown('ArrowUp')) this.pitch = clamp(this.pitch + dt * 1.5, -0.75, 1.0);
-    if (input.isDown('ArrowDown')) this.pitch = clamp(this.pitch - dt * 1.5, -0.75, 1.0);
-
-    const targetDist = player.latched ? 9 : 12.5;
-    this.dist = damp(this.dist, targetDist, 6, dt);
-    const cp = Math.cos(this.pitch);
-    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-    this.right.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
-    const pivot = new THREE.Vector3(player.pos.x, player.pos.y + 5, player.pos.z).addScaledVector(this.right, 2.8);
-    const want = pivot.clone().addScaledVector(this.dir, -this.dist);
-    if (want.y < 0.8) want.y = 0.8;
+    const lp = G.lock.point;
+    const hd = Math.hypot(lp.x - player.pos.x, lp.z - player.pos.z);
+    const wantYaw = hd > 1 ? Math.atan2(lp.x - player.pos.x, lp.z - player.pos.z) : this.yaw;
+    this.yaw = approachAngle(this.yaw, wantYaw, dt * 5 * Math.PI);
+    // 近いほど少し下がって低く構え、巨体を見上げる
+    const near = clamp(1 - hd / 60, 0, 1);
+    const targetDist = player.latched ? 10 : 12.5 + near * 3;
+    this.dist = damp(this.dist, targetDist, 5, dt);
+    this.height = damp(this.height, player.latched ? 4 : 4.2 - near * 1.8, 5, dt);
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    this.right.set(-fz, 0, fx);
+    const want = new THREE.Vector3(player.pos.x - fx * this.dist, player.pos.y + this.height, player.pos.z - fz * this.dist)
+      .addScaledVector(this.right, 1.6);
+    // ボスの体にカメラがめり込まないよう、当たり判定の外へ押し出す
+    if (G.boss) for (let k = 0; k < 2; k++) for (const h of G.boss.hittables()) {
+      if (!h.solid || !h.active || h.name === 'shield') continue;
+      for (const c of h.colliders) {
+        const d = want.distanceTo(c.wp), r = c.r + 1.8;
+        if (d < r && d > 0.001) want.sub(c.wp).multiplyScalar(r / d).add(c.wp);
+      }
+    }
+    // 岩が自機とカメラの間に入ったら、カメラを岩の手前まで寄せる
+    const pcen = new THREE.Vector3(player.pos.x, player.pos.y + 3, player.pos.z);
+    for (const c of G.world.covers) {
+      const t = segSphere(pcen, want, c.pos, c.r + 0.6);
+      if (t >= 0) want.lerpVectors(pcen, want, Math.max(0.12, t - 0.04));
+    }
+    if (want.y < 1.2) want.y = 1.2;
     this.pos.copy(want);
+    // 自機の少し上と、ロック先の間を見る。ロック先が高いほど見上げる
+    const pc = new THREE.Vector3(player.pos.x, player.pos.y + 3.5, player.pos.z);
+    const lookT = pc.clone().lerp(lp, 0.62);
+    if (!this.snapped) { this.look.copy(lookT); this.snapped = true; }
+    this.look.x = damp(this.look.x, lookT.x, 8, dt);
+    this.look.y = damp(this.look.y, lookT.y, 6, dt);
+    this.look.z = damp(this.look.z, lookT.z, 8, dt);
+    this.dir.subVectors(this.look, this.pos).normalize();
+    this.pitch = Math.asin(clamp(this.dir.y, -1, 1));
     // 画面の揺れ（trauma の 2 乗で揺らし、約 1 秒で収まる）
     this.shake = Math.max(0, this.shake - dt * 1.1);
     const k = this.shake * this.shake;
@@ -402,9 +497,11 @@ export class CameraRig {
     this.camera.position.x += Math.sin(t * 1.1) * k * 1.4;
     this.camera.position.y += Math.sin(t * 1.7 + 1) * k * 1.2;
     this.camera.position.z += Math.sin(t * 1.3 + 2) * k * 1.4;
-    this.camera.lookAt(this.pos.clone().addScaledVector(this.dir, 60));
+    this.camera.lookAt(this.look);
     this.camera.rotation.z += Math.sin(t * 0.9) * k * 0.05;
-    const fovT = player.dashT > 0 ? 80 : 70;
+    // 縦長の画面では広めに写す
+    const portrait = this.camera.aspect < 1;
+    const fovT = (portrait ? 88 : 68) + (player.dashT > 0 ? 8 : 0);
     this.fov = damp(this.fov, fovT, 8, dt);
     this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();

@@ -10,6 +10,7 @@ import { Borg, BORG_INFO } from './bosses/borg.js';
 import { Vesper, VESPER_INFO } from './bosses/vesper.js';
 import { Maestro, MAESTRO_INFO } from './bosses/maestro.js';
 import { loadModels } from './models.js';
+import { Lock } from './lock.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -26,7 +27,8 @@ const MAX_DT = 0.05; // 重い瞬間に 1 フレームで進みすぎないた�
 const container = document.getElementById('game');
 const LOW = /[?&]lowgfx/.test(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: /[?&]test/.test(location.search) });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = !LOW;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -72,6 +74,7 @@ G.ui.screen('<div class="loading">機体を組み立て中…</div>');
 await loadModels('./models/');
 G.player = new Player(G);
 G.cam = new CameraRig(camera);
+G.lock = new Lock(G);
 
 G.addShake = (amount) => { G.cam.shake = Math.min(1, G.cam.shake + amount); };
 G.hitstop = (t) => { G.hitstopT = Math.max(G.hitstopT, t); };
@@ -166,7 +169,9 @@ function startBattle(id) {
   G.sound.play('ui');
   spawnBoss(id);
   G.player.reset();
-  G.cam.yaw = 0; G.cam.pitch = 0.12;
+  G.lock.reset(G.boss, BOSSES[id].info);
+  G.lock.update();
+  G.cam.snap(G.player, G.lock.point);
   G.stats = newStats();
   G.time = 0;
   G.timeScale = 1;
@@ -177,7 +182,6 @@ function startBattle(id) {
   G.ui.briefing(BOSSES[id].info);
   setTimeout(() => { if (G.state === 'battle' && G.ui.el.screen.querySelector('.brief')) G.ui.screen(''); }, 3200);
   G.sound.startMusic(BOSSES[id].info.music);
-  G.input.requestLock();
 }
 function showResult(win) {
   if (G.state !== 'victory' && G.state !== 'defeat') return;
@@ -192,14 +196,12 @@ function showResult(win) {
     if (!best[G.bossId] || s.time < best[G.bossId].time) { best[G.bossId] = { time: s.time, rank }; saveBest(best); isBest = true; }
   }
   G.state = 'menu';
-  if (document.pointerLockElement) document.exitPointerLock();
   G.ui.showHud(false);
   G.ui.result(win, info, s, rank, isBest, () => startBattle(G.bossId), () => { spawnBoss(G.bossId); G.sound.startMusic('title'); showSelect(); });
 }
 function pause() {
   if (G.state !== 'battle') return;
   G.state = 'paused';
-  if (document.pointerLockElement) document.exitPointerLock();
   G.ui.pause(resume, () => {
     G.sound.stopMusic();
     G.state = 'menu';
@@ -211,35 +213,41 @@ function pause() {
 function resume() {
   G.ui.screen('');
   G.state = 'battle';
-  G.input.requestLock();
 }
-G.input.onLockChange = (locked) => { if (!locked && G.state === 'battle' && !G.input.dragLook) pause(); };
+G.ui.onPause = () => { if (G.state === 'battle') pause(); };
+G.ui.onDodge = () => G.input.press('dodge');
+G.ui.onPickPart = (part) => { if (G.state === 'battle') G.lock.pick(part); };
+G.input.onStick = (st) => G.ui.stick(st);
 addEventListener('keydown', (e) => {
-  if (e.code === 'KeyP' || (e.code === 'Escape' && G.input.dragLook)) { if (G.state === 'battle') pause(); else if (G.state === 'paused') resume(); }
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (G.state === 'battle') pause(); else if (G.state === 'paused') resume(); }
+  if (e.code === 'Tab' && G.state === 'battle') G.lock.cycle();
   if (e.code === 'KeyM') G.sound.setMuted(!G.sound.muted);
 });
-renderer.domElement.addEventListener('click', () => {
-  if (G.state === 'battle' && !G.input.locked) G.input.requestLock();
-});
-
-// ---- 照準: 画面中央の先にある最初の物 ----
-const _far = new THREE.Vector3();
-function updateAim() {
-  const o = camera.position, d = G.cam.dir;
-  const maxD = 400;
-  _far.copy(o).addScaledVector(d, maxD);
-  const hit = G.combat.sweep(o, _far);
-  let dist = hit ? hit.t * maxD : maxD;
-  let target = hit && hit.t * maxD > G.cam.dist + 1 ? { target: hit.target, collider: hit.collider } : null;
-  if (!target) dist = maxD;
-  if (d.y < -0.001) {
-    const g = o.y / -d.y;
-    if (g < dist) { dist = g; target = null; }
+// ---- 画面のタップで部位を選ぶ: 指の近くにある部位（画面上の距離）を選ぶ ----
+const _v = new THREE.Vector3();
+function handleTaps() {
+  const taps = G.input.takeTaps();
+  if (G.state !== 'battle' || !G.boss) return;
+  for (const tap of taps) {
+    let best = null, bestD = Math.max(70, Math.min(innerWidth, innerHeight) * 0.12);
+    for (const p of G.lock.candidates()) {
+      for (const c of p.colliders) {
+        _v.copy(c.wp).project(camera);
+        if (_v.z > 1) continue;
+        const sx = (_v.x * 0.5 + 0.5) * innerWidth, sy = (-_v.y * 0.5 + 0.5) * innerHeight;
+        // 大きい部位は当たり判定の大きさのぶん選びやすく
+        const d = Math.hypot(sx - tap.x, sy - tap.y) - Math.min(60, c.r * 6);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+    }
+    if (best) G.lock.pick(best);
   }
-  G.aim.point.copy(o).addScaledVector(d, dist);
-  // ミサイルは装甲やシールドより、壊せる部位を狙う
-  G.aim.target = target && target.target.listed !== false && target.target.name !== 'shield' ? target : (target && target.target.isCore ? target : null);
-  G.aim.display = target;
+}
+
+// 照準はロック先
+function updateAim() {
+  G.aim.point.copy(G.lock.point);
+  G.aim.display = G.lock.target ? { target: G.lock.target } : null;
 }
 
 // ---- メインループ ----
@@ -263,6 +271,8 @@ function step(dt, rdt) {
   G.time += dt;
   if (inBattle) {
     if (G.state === 'battle') G.stats.time += dt;
+    handleTaps();
+    G.lock.update(dt);
     if (G.state !== 'paused') G.cam.update(rdt, G.input, G.player, G);
     G.player.update(dt, G.input, G.cam);
     G.boss?.update(dt);
@@ -274,7 +284,8 @@ function step(dt, rdt) {
       const a = G.boss.canLatch(G.player);
       if (a) {
         G.latchable = a;
-        if (G.input.consume('KeyE')) { G.player.latchTo(a); G.boss.onLatched?.(); }
+        // 弱点をロックしていれば、近づくだけで取りつく
+        if (G.lock.target === G.boss.core) { G.player.latchTo(a); G.boss.onLatched?.(); }
       }
     }
     G.ui.update(rdt, G);

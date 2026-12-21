@@ -24,7 +24,12 @@ export class UI {
         <div id="radio" class="hidden"><div id="radioName"></div><div id="radioText"></div></div>
         <div id="toast"></div>
         <div id="timer"></div>
-        <div id="keys">WASD 移動 / Space ジャンプ・長押しで上昇 / Shift ダッシュ / 左クリック 射撃 / 右クリック or Q ミサイル / E 取りつく / Esc 一時停止 / M 音</div>
+        <div id="keys">A・D（←→）ロック先の周りを回る / W・S（↑↓）近づく・離れる / Shift か Space 回避 / 部位をクリック・Tab ロック変更 / Esc 一時停止 / M 音</div>
+        <div id="touch">
+          <div id="stickBase"><div id="stickKnob"></div></div>
+          <button id="btnDodge" class="tbtn">回避</button>
+        </div>
+        <button id="btnPause" class="tbtn small">II</button>
       </div>
       <div id="vignette"></div>
       <div id="screen"></div>
@@ -36,7 +41,14 @@ export class UI {
       cross: $('#cross', root), hitmark: $('#hitmark', root), aimLabel: $('#aimLabel', root), prompt: $('#prompt', root),
       radio: $('#radio', root), radioName: $('#radioName', root), radioText: $('#radioText', root), toast: $('#toast', root),
       timer: $('#timer', root), vignette: $('#vignette', root), screen: $('#screen', root),
+      stickBase: $('#stickBase', root), stickKnob: $('#stickKnob', root), btnDodge: $('#btnDodge', root), btnPause: $('#btnPause', root),
     };
+    // 画面のボタンは押した瞬間に反応させる（click だと遅れる）
+    const tap = (el, fn) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+    tap(this.el.btnDodge, () => this.onDodge?.());
+    tap(this.el.btnPause, () => this.onPause?.());
+    this.touchMode(matchMedia('(pointer: coarse)').matches);
+    addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.touchMode(true); }, { capture: true });
     this.radioState = null;
     this.toastT = 0;
     this.hitT = 0;
@@ -44,6 +56,15 @@ export class UI {
   }
 
   showHud(v) { this.el.hud.classList.toggle('hidden', !v); }
+  touchMode(on) { document.body.classList.toggle('touch', on); }
+  // 仮想スティックの見た目
+  stick(st) {
+    const b = this.el.stickBase;
+    b.classList.toggle('on', st.active);
+    if (!st.active) return;
+    b.style.left = `${st.x0}px`; b.style.top = `${st.y0}px`;
+    this.el.stickKnob.style.transform = `translate(${st.x * 48}px, ${-st.y * 48}px)`;
+  }
 
   setupBoss(boss, info) {
     this.el.bossName.textContent = info.name;
@@ -56,6 +77,7 @@ export class UI {
       const row = document.createElement('div');
       row.className = 'part';
       row.innerHTML = `<span class="pl">${esc(p.label)}</span><div class="bar mini"><div class="fill part"></div></div>`;
+      row.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.onPickPart?.(p); });
       this.el.parts.appendChild(row);
       this.partRows.push({ p, row, fill: row.querySelector('.fill') });
     }
@@ -93,6 +115,7 @@ export class UI {
       for (const r of this.partRows) {
         r.fill.style.width = `${Math.max(0, r.p.hp / r.p.maxHp) * 100}%`;
         r.row.classList.toggle('broken', r.p.broken);
+        r.row.classList.toggle('locked', G.lock.target === r.p);
       }
     }
     this.el.php.style.width = `${p.hp / p.maxHp * 100}%`;
@@ -103,26 +126,36 @@ export class UI {
     this.el.pmsl.style.width = `${(1 - p.missileCd / 6.5) * 100}%`;
     this.el.pmslTxt.textContent = mslReady ? 'READY' : p.missileCd.toFixed(1);
 
-    // 照準の下に狙っている部位を出す
-    const at = G.aim.display?.target;
+    // ロック先の印と、距離で決まる攻撃の種類
+    const at = G.lock.target;
     let label = '', cls = '';
-    if (at) {
-      if (at.name === 'shield') { label = 'シールド（無効）'; cls = 'bad'; }
-      else if (at.isCore) { label = b.coreArmor() >= 1 ? `${at.label}（弱点）` : `${at.label}（装甲で守られている）`; cls = b.coreArmor() >= 1 ? 'weak' : 'bad'; }
+    if (at && b) {
+      const mode = { blade: 'ブレード', ranged: '射撃', far: '射程外', none: '' }[p.mode] ?? '';
+      if (at.isCore) { label = `${at.label}（弱点）`; cls = 'weak'; }
       else if (at.armor <= 0.25) { label = `${at.label}（効きが悪い）`; cls = 'bad'; }
       else { label = at.label; cls = 'ok'; }
+      if (p.mode === 'far') cls += ' far';
+      if (mode && !p.latched) label += ` ・ ${mode}`;
+      const v = G.lock.point.clone().project(G.camera);
+      const onScreen = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+      const x = Math.min(Math.max((v.x * 0.5 + 0.5) * innerWidth, 30), innerWidth - 30);
+      const y = Math.min(Math.max((-v.y * 0.5 + 0.5) * innerHeight, 30), innerHeight - 30);
+      this.el.cross.style.left = `${x}px`;
+      this.el.cross.style.top = `${y}px`;
+      this.el.cross.style.visibility = onScreen ? 'visible' : 'hidden';
     }
     this.el.aimLabel.textContent = label;
     this.el.aimLabel.className = cls;
-    this.el.cross.className = cls;
+    this.el.cross.className = cls + ' mode-' + (p.mode ?? 'none');
     this.hitT -= dt;
     this.el.hitmark.style.opacity = this.hitT > 0 ? 1 : 0;
 
     // 取りつき・ダウン時の案内
     let prompt = '';
-    if (p.latched) prompt = '左クリック: パイルバンカー / Space: 離れる';
-    else if (G.latchable) prompt = '[E] 取りつく';
-    else if (b?.down && !b.dead) prompt = '弱点（光っている所）に近づけ';
+    if (p.latched) prompt = 'パイルバンカー打ち込み中（回避で離れる）';
+    else if (b?.down && !b.dead && G.lock.target === b.core) prompt = '弱点に近づけば取りつく';
+    else if (b?.down && !b.dead) prompt = '弱点をタップしてロック';
+    else if (p.mode === 'far') prompt = '遠すぎる。近づけ';
     this.el.prompt.textContent = prompt;
     this.el.prompt.classList.toggle('hot', !!G.latchable || !!p.latched);
 
@@ -161,12 +194,11 @@ export class UI {
         <p class="lead">砂漠に現れる巨大ロボを、一体ずつ狩る。<br>部位を壊して崩し、倒れたら弱点に取りついて止めを刺せ。</p>
         <button id="btnStart" class="btn primary">出撃</button>
         <div class="controls">
-          <div><b>WASD</b> 移動</div><div><b>マウス</b> 照準</div>
-          <div><b>Space</b> ジャンプ（長押しで上昇）</div><div><b>Shift</b> ダッシュ（無敵）</div>
-          <div><b>左クリック</b> ライフル</div><div><b>右クリック / Q</b> ミサイル</div>
-          <div><b>E</b> ダウン中の弱点に取りつく</div><div><b>Esc</b> 一時停止　<b>M</b> 音のオン・オフ</div>
+          <div><b>左右</b> ロック先の周りを回る</div><div><b>上下</b> 近づく・離れる</div>
+          <div><b>近い</b> 自動でブレード</div><div><b>離れている</b> 自動で射撃</div>
+          <div><b>回避</b> 一瞬無敵のダッシュ</div><div><b>部位をタップ</b> ロック先を変える</div>
         </div>
-        <div class="note">PC のキーボードとマウス向けです。音が出ます。</div>
+        <div class="note">スマホは左半分をなぞって移動、右下の「回避」。PC は WASD／矢印、Shift か Space で回避、クリックか Tab でロック変更。司令官の指示でもロック先が変わります。音が出ます。</div>
       </div>`, 'left');
     $('#btnStart', this.root).addEventListener('click', onStart);
   }
@@ -210,7 +242,7 @@ export class UI {
         <h2>一時停止</h2>
         <button id="btnResume" class="btn primary">再開</button>
         <button id="btnQuit" class="btn">作戦中止</button>
-        <div class="note">再開すると、マウスが照準に戻ります。</div>
+
       </div>`);
     $('#btnResume', this.root).addEventListener('click', onResume);
     $('#btnQuit', this.root).addEventListener('click', onQuit);

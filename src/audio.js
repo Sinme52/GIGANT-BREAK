@@ -188,6 +188,16 @@ export class Sound {
       case 'ui':
         this._osc('triangle', 1000, 1000, t, 0.05, 0.08);
         break;
+      case 'lock':
+        if (!this._throttle(name, 0.1)) return;
+        this._osc('square', 1400, 1400, t, 0.03, 0.04);
+        this._osc('square', 2100, 2100, t + 0.05, 0.04, 0.04);
+        break;
+      case 'blade':
+        if (!this._throttle(name, 0.08)) return;
+        this._noise(t, 0.18, 0.3, 'bandpass', 3800 * r, 900, 2);
+        this._osc('sawtooth', 900 * r, 300, t, 0.12, 0.05);
+        break;
     }
   }
 

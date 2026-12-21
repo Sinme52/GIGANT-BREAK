@@ -142,7 +142,7 @@ export class Boss {
     this.stagger = 0;
     this.G.sound.play('down');
     this.G.addShake(0.7);
-    this.G.ui.toast('ダウン！ 弱点に近づいて [E] で取りつけ', 3);
+    this.G.ui.toast('ダウン！ 弱点に取りつけ', 3);
     this.radio('down', true);
     this.onDown?.();
   }

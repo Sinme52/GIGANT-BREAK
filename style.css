@@ -40,7 +40,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #pstat .num { width: 50px; text-align: right; font-variant-numeric: tabular-nums; }
 #pstat .row:first-child .bar { height: 14px; }
 
-#cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+#cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: left .06s linear, top .06s linear; }
 #cross .ch { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border: 2px solid rgba(255,255,255,.75); border-radius: 50%; }
 #cross .ch::after { content: ""; position: absolute; left: 11px; top: 11px; width: 2px; height: 2px; background: #fff; }
 #cross.ok .ch { border-color: #ffb050; }
@@ -117,3 +117,47 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .newbest { color: #9fd; font-weight: 700; }
 
 .loading { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; letter-spacing: 0.2em; color: #f0d8a8; background: #120d0a; }
+
+/* ---- ロック先の印 ---- */
+#cross .ch { width: 40px; height: 40px; left: -20px; top: -20px; border-radius: 4px; transform: rotate(45deg); }
+#cross .ch::after { left: 17px; top: 17px; }
+#cross.mode-blade .ch { border-color: #80f0ff; box-shadow: 0 0 12px #80f0ff; }
+#cross.far .ch { border-style: dashed; opacity: .6; }
+#aimLabel { top: 30px; }
+#aimLabel.far { color: #aaa; }
+#parts .part { pointer-events: auto; cursor: pointer; padding: 2px 6px; border-radius: 4px; border: 1px solid transparent; }
+#parts .part.locked { border-color: rgba(255,180,80,.8); background: rgba(255,160,60,.15); }
+#parts .part.locked .pl::before { content: "◆ "; color: #ffb050; }
+
+/* ---- タッチ操作 ---- */
+#touch { display: none; }
+.tbtn { pointer-events: auto; position: absolute; font: inherit; font-weight: 700; color: #fff; letter-spacing: .1em;
+  background: rgba(20,30,40,.45); border: 2px solid rgba(160,230,255,.7); border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none; }
+#btnDodge { right: max(22px, env(safe-area-inset-right)); bottom: 90px; width: 96px; height: 96px; font-size: 18px; }
+#btnDodge:active { background: rgba(120,220,255,.45); }
+#btnPause { right: 18px; top: 52px; width: 44px; height: 44px; font-size: 14px; border-radius: 10px; display: none; }
+#stickBase { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35);
+  background: rgba(0,0,0,.18); opacity: 0; transition: opacity .1s; pointer-events: none; }
+#stickBase.on { opacity: 1; }
+#stickKnob { position: absolute; left: 36px; top: 36px; width: 48px; height: 48px; border-radius: 50%; background: rgba(200,240,255,.55); }
+body.touch #touch { display: block; }
+body.touch #btnPause { display: block; }
+body.touch #keys { display: none; }
+body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+
+/* ---- 小さい画面（スマホ） ---- */
+@media (max-width: 900px), (max-height: 520px) {
+  #bossbar { width: min(560px, 62vw) !important; top: 8px !important; }
+  #bossbar .bname { font-size: 15px; }
+  #parts { top: 64px; left: 8px; width: 170px; font-size: 11px; }
+  #parts .pl { width: 76px; }
+  #pstat { left: 10px; bottom: 10px; width: 200px; font-size: 10px; }
+  #radio { bottom: auto; top: 64px; right: 8px; width: min(360px, 40vw); padding: 6px 10px; font-size: 12px; }
+  #timer { top: 8px; right: 12px; font-size: 15px; }
+  #prompt { font-size: 14px; top: 70%; }
+  #prompt.hot { font-size: 16px; }
+  .panel { max-height: 94vh; overflow-y: auto; }
+  .panel.title .logo { font-size: 40px; }
+  .select .cards { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
+  .card { width: 210px; flex: 0 0 auto; font-size: 12px; }
+}
