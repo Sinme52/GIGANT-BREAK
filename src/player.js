@@ -50,7 +50,7 @@ export class Player {
     this.reset();
   }
 
-  get center() { return this._center.set(this.pos.x, this.pos.y + 2.8, this.pos.z); }
+  get center() { return this._center.set(this.pos.x, this.pos.y + 3.4, this.pos.z); }
 
   reset() {
     this.pos.set(0, 0, -70);
@@ -82,57 +82,67 @@ export class Player {
   buildModel() {
     this.root = group(null);
     const body = this.body = group(this.root, 0, 0, 0);
-    // 脚
+    // 腰（左右の推進器ごと）
+    const pelvis = this.pelvis = group(body, 0, 3.3, 0);
+    attach(pelvis, 'pl_pelvis');
+    // 脚（少し開いた立ち姿）
     this.legs = [];
     for (const s of [-1, 1]) {
-      const hip = group(body, s * 0.8, 2.3, 0);
+      const hip = group(body, s * 0.56, 3.25, 0);
+      hip.rotation.z = s * 0.17;
       attach(hip, 'pl_thigh');
-      const knee = group(hip, 0, -1.3, 0.1);
+      const knee = group(hip, 0, -1.3, 0.05);
       attach(knee, 'pl_shin');
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.6, 8), glow(0x60d0ff, 0.8));
+      // かかとの噴射
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.2, 8), glow(0x60a8ff, 0.8));
       flame.rotation.x = Math.PI;
-      flame.position.set(0, -2.1, 0);
+      flame.position.set(0, -2.3, -0.36);
       knee.add(flame);
       this.legs.push({ hip, knee, flame });
     }
-    // 胴と頭
-    const torso = this.torso = group(body, 0, 2.6, 0);
+    // 胴と頭、翼のような肩
+    const torso = this.torso = group(body, 0, 3.55, 0);
     attach(torso, 'pl_torso');
-    const head = group(torso, 0, 1.75, 0.1);
+    const head = group(torso, 0, 2.0, 0.05);
     attach(head, 'pl_head');
-    // 背中のスラスターの炎
+    attach(group(torso, 0.84, 1.68, 0), 'pl_shoulder_L');
+    attach(group(torso, -0.84, 1.68, 0), 'pl_shoulder_R');
+    // 腰の推進器の炎（回避のときに噴く）と、推進器の上から出るミサイル
     this.backFlames = [];
+    this.podMuzzles = [];
     for (const s of [-1, 1]) {
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.4, 2.2, 8), glow(0x60d0ff, 0.85));
-      f.position.set(s * 0.6, 0.1, -1.6);
-      f.rotation.x = -Math.PI / 2 - 0.4;
-      torso.add(f);
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.3, 2.0, 10), glow(0x60a8ff, 0.85));
+      f.position.set(s * 0.93, 0.38, -2.3);
+      f.rotation.x = -Math.PI / 2;
+      pelvis.add(f);
       this.backFlames.push(f);
+      this.podMuzzles.push(group(pelvis, s * 0.93, 0.95, -0.3));
     }
-    // 右腕のライフル
-    const armR = this.armR = group(torso, -1.4, 0.8, 0);
-    attach(armR, 'pl_armR');
-    this.muzzle = group(armR, 0, -0.25, 3.2);
-    // 左肩のミサイルポッド
-    const pod = group(torso, 1.35, 1.3, -0.1);
-    attach(pod, 'pl_pod');
-    this.podMuzzle = group(pod, 0, 0.2, 0.9);
-    // 左腕のパイルバンカー
-    const armL = this.armL = group(torso, 1.4, 0.5, 0);
-    attach(armL, 'pl_armL');
-    this.pile = group(armL, 0, -0.3, 1.4);
-    attach(this.pile, 'pl_pile');
-    this.pile.userData.base = 1.4;
-    // 左腕の光の刃（近づいたときだけ出す）
+    this.podMuzzle = this.podMuzzles[0];
+    this.missileSide = 0;
+    // 右腕とライフル（肩→肘。ゲームでは前へ構える）
+    const armR = this.armR = group(torso, -0.98, 1.5, 0);
+    attach(armR, 'pl_uarm');
+    const elR = this.elbowR = group(armR, 0, -0.9, 0);
+    attach(elR, 'pl_forearmR');
+    this.muzzle = group(elR, 0, -3.6, 0.24);
+    // 左腕とブレード（とどめはこのブレードを突き刺す）
+    const armL = this.armL = group(torso, 0.98, 1.5, 0);
+    attach(armL, 'pl_uarm');
+    const elL = this.elbowL = group(armL, 0, -0.9, 0);
+    attach(elL, 'pl_forearmL');
+    this.pile = group(elL, 0.24, -0.1, 0);
+    attach(this.pile, 'pl_blade');
+    this.pile.userData.base = -0.1;
+    // ブレードの刃の光（近づいたときだけ強く光る）
     this.blade = new THREE.Group();
-    this.blade.position.set(0, -0.3, 1.0);
-    armL.add(this.blade);
-    const bm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 3.6), glow(0x80f0ff, 0.9));
-    bm.position.z = 2.0;
-    const core = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 3.5), glow(0xffffff, 1, 4));
-    core.position.z = 2.0;
+    this.pile.add(this.blade);
+    const bm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.5, 0.34), glow(0x80f0ff, 0.55));
+    bm.position.y = -1.45;
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.4, 0.08), glow(0xffffff, 1, 4));
+    core.position.set(0, -1.45, 0.14);
     this.blade.add(bm, core);
-    this.blade.scale.z = 0.01;
+    this.blade.scale.y = 0.01;
     this.blade.visible = false;
     this.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   }
@@ -281,8 +291,9 @@ export class Player {
       m.t -= dt;
       if (m.t > 0) continue;
       this.missileQueue.splice(i, 1);
-      this.podMuzzle.updateWorldMatrix(true, false);
-      const mp = new THREE.Vector3().setFromMatrixPosition(this.podMuzzle.matrixWorld);
+      const pm = this.podMuzzles[this.missileSide++ % 2];
+      pm.updateWorldMatrix(true, false);
+      const mp = new THREE.Vector3().setFromMatrixPosition(pm.matrixWorld);
       const dir = new THREE.Vector3(rand(-0.6, 0.6), 1, rand(-0.6, 0.6)).normalize();
       if (m.target && m.collider && m.target.active) G.combat.fireMissile(mp, dir, m.target, m.collider, P.MISSILE_DMG);
       else G.combat.fireMissile(mp, new THREE.Vector3(fx, 0.3, fz).normalize(), null, null, P.MISSILE_DMG);
@@ -362,15 +373,15 @@ export class Player {
     const a = this.latched;
     a.obj.updateWorldMatrix(true, false);
     const wp = new THREE.Vector3().copy(a.off).applyMatrix4(a.obj.matrixWorld);
-    this.pos.copy(wp).y -= 2.6;
+    this.pos.copy(wp).y -= 3.2;
     this.vel.set(0, 0, 0);
     this.grounded = false;
     if (G.state !== 'battle') return;
-    // 回避か、下に倒すと離れる。それ以外は自動でパイルバンカーを打ち込み続ける
+    // 回避か、下に倒すと離れる。それ以外は自動でブレードを突き刺し続ける
     if (input.consume('dodge') || ax.y < -0.7) { this.unlatch(false); return; }
     if (this.pileCd <= 0) {
       this.pileCd = P.PILE_CD;
-      this.pile.position.z = this.pile.userData.base + 1.6;
+      this.pile.position.y = this.pile.userData.base - 1.3;
       G.onPile(a);
     }
   }
@@ -415,15 +426,20 @@ export class Player {
     for (const f of this.backFlames) { f.visible = this.dashT > 0 || this.hovering; f.scale.set(1, fl * (this.dashT > 0 ? 2 : 1), 1); }
     this.armR.position.z = damp(this.armR.position.z, 0, 20, dt);
     // 照準の上下に腕を合わせる
-    this.armR.rotation.x = damp(this.armR.rotation.x, this.aimPitch ?? 0, 15, dt);
-    this.pile.position.z = damp(this.pile.position.z, this.pile.userData.base, 10, dt);
-    // 刃: 近接の間合いで伸び、斬るたびに腕を振る
-    const bladeOn = this.mode === 'blade' || this.slashT > 0;
-    this.blade.scale.z = damp(this.blade.scale.z, bladeOn ? 1 : 0.01, 14, dt);
-    this.blade.visible = this.blade.scale.z > 0.05;
+    // ライフルは前へ構える（肩を前へ上げ、肘を曲げる）
+    this.armR.rotation.x = damp(this.armR.rotation.x, -0.95 + (this.aimPitch ?? 0), 15, dt);
+    this.armR.rotation.z = -0.08;
+    this.elbowR.rotation.x = -0.65;
+    this.pile.position.y = damp(this.pile.position.y, this.pile.userData.base, 10, dt);
+    // ブレード: 近接の間合いで前へ向けて光り、斬るたびに腕を振る。取りつき中は突き刺す構え
+    const bladeOn = this.mode === 'blade' || this.slashT > 0 || !!this.latched;
+    this.blade.scale.y = damp(this.blade.scale.y, bladeOn ? 1 : 0.01, 14, dt);
+    this.blade.visible = this.blade.scale.y > 0.05;
     const swing = this.slashT > 0 ? (this.slashT / 0.2) : 0;
     this.armL.rotation.y = damp(this.armL.rotation.y, this.slashT > 0 ? (this.slashSide ?? 1) * (swing * 2.4 - 1.2) : 0, 30, dt);
-    this.armL.rotation.x = damp(this.armL.rotation.x, bladeOn ? -0.2 : 0, 10, dt);
+    this.armL.rotation.x = damp(this.armL.rotation.x, bladeOn ? -1.25 : -0.35, 10, dt);
+    this.armL.rotation.z = damp(this.armL.rotation.z, bladeOn ? 0.05 : 0.22, 10, dt);
+    this.elbowL.rotation.x = damp(this.elbowL.rotation.x, bladeOn ? -0.35 : -0.5, 10, dt);
     // 被弾後の無敵時間は点滅（約 10Hz）
     this.root.visible = this.iframe > 0 ? Math.floor(this.iframe * 20) % 2 === 0 : true;
   }
@@ -457,9 +473,9 @@ export class CameraRig {
     this.yaw = approachAngle(this.yaw, wantYaw, dt * 5 * Math.PI);
     // 近いほど少し下がって低く構え、巨体を見上げる
     const near = clamp(1 - hd / 60, 0, 1);
-    const targetDist = player.latched ? 10 : 12.5 + near * 3;
+    const targetDist = player.latched ? 11 : 13.5 + near * 3;
     this.dist = damp(this.dist, targetDist, 5, dt);
-    this.height = damp(this.height, player.latched ? 4 : 4.2 - near * 1.8, 5, dt);
+    this.height = damp(this.height, player.latched ? 4.6 : 5 - near * 1.8, 5, dt);
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     this.right.set(-fz, 0, fx);
     const want = new THREE.Vector3(player.pos.x - fx * this.dist, player.pos.y + this.height, player.pos.z - fz * this.dist)
@@ -473,7 +489,7 @@ export class CameraRig {
       }
     }
     // 岩が自機とカメラの間に入ったら、カメラを岩の手前まで寄せる
-    const pcen = new THREE.Vector3(player.pos.x, player.pos.y + 3, player.pos.z);
+    const pcen = new THREE.Vector3(player.pos.x, player.pos.y + 3.6, player.pos.z);
     for (const c of G.world.covers) {
       const t = segSphere(pcen, want, c.pos, c.r + 0.6);
       if (t >= 0) want.lerpVectors(pcen, want, Math.max(0.12, t - 0.04));
@@ -481,7 +497,7 @@ export class CameraRig {
     if (want.y < 1.2) want.y = 1.2;
     this.pos.copy(want);
     // 自機の少し上と、ロック先の間を見る。ロック先が高いほど見上げる
-    const pc = new THREE.Vector3(player.pos.x, player.pos.y + 3.5, player.pos.z);
+    const pc = new THREE.Vector3(player.pos.x, player.pos.y + 4.2, player.pos.z);
     const lookT = pc.clone().lerp(lp, 0.62);
     if (!this.snapped) { this.look.copy(lookT); this.snapped = true; }
     this.look.x = damp(this.look.x, lookT.x, 8, dt);

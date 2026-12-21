@@ -152,7 +152,7 @@ export class UI {
 
     // 取りつき・ダウン時の案内
     let prompt = '';
-    if (p.latched) prompt = 'パイルバンカー打ち込み中（回避で離れる）';
+    if (p.latched) prompt = 'ブレードで突き刺し中（回避で離れる）';
     else if (b?.down && !b.dead && G.lock.target === b.core) prompt = '弱点に近づけば取りつく';
     else if (b?.down && !b.dead) prompt = '弱点をタップしてロック';
     else if (p.mode === 'far') prompt = '遠すぎる。近づけ';

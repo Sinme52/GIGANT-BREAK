@@ -100,7 +100,7 @@ G.onPlayerHit = (target, dmg, point, vel, kind) => {
     G.ui.hitmarker(true);
   }
 };
-// パイルバンカー
+// とどめ: 左腕のブレードを突き刺す
 G.onPile = (anchor) => {
   const b = G.boss;
   if (!b || b.dead) return;

@@ -204,6 +204,37 @@ class Piece:
         self._merge(t, mat, xform(pos, rot))
         return self
 
+    def loft(self, sections, pos=(0, 0, 0), rot=(0, 0, 0), mat=None, segs=20, power=2.0, cap=True, bevel=0.0):
+        """断面をつないだ殻（手足の装甲など）。sections=[(y, rx, rz, cx, cz), ...] を y の順に。
+        power=2 で楕円、大きいほど角の丸い四角に近づく。"""
+        t = bmesh.new()
+        rings = []
+        e = 2.0 / power
+        for sec in sections:
+            y, rx, rz = sec[0], sec[1], sec[2]
+            cx = sec[3] if len(sec) > 3 else 0.0
+            cz = sec[4] if len(sec) > 4 else 0.0
+            ring = []
+            for i in range(segs):
+                a = 2 * math.pi * i / segs
+                c, s_ = math.cos(a), math.sin(a)
+                x = cx + rx * math.copysign(abs(c) ** e, c)
+                z = cz + rz * math.copysign(abs(s_) ** e, s_)
+                ring.append(t.verts.new((x, y, z)))
+            rings.append(ring)
+        for r0, r1 in zip(rings[:-1], rings[1:]):
+            for i in range(segs):
+                j = (i + 1) % segs
+                t.faces.new((r0[i], r0[j], r1[j], r1[i]))
+        if cap:
+            t.faces.new(list(reversed(rings[0])))
+            t.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(t, faces=t.faces)
+        if bevel > 0:
+            _bevel(t, _hard_edges(t, 50), bevel, 1)
+        self._merge(t, mat, xform(pos, rot))
+        return self
+
     # --- 細部 ---
     def tube(self, pts, r, mat=None, segs=8):
         """点列をつなぐ配管。"""
@@ -393,6 +424,14 @@ def bake_surface(color_path, ao_path, size=2048, ao_dist=3.0, wear=0.8, samples=
     obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     _unwrap(obs)
     sc = _cycles(samples)
+    # 部品は関節の位置が原点なので重なっている。焼くあいだは離して並べ、ほかの部品の影が入らないようにする
+    home = {o: o.location.copy() for o in obs}
+    x = 0.0
+    for o in obs:
+        w = max(o.dimensions) + ao_dist * 2 + 1.0
+        o.location = home[o] + Vector((x + w / 2, 0, 0))
+        x += w
+    bpy.context.view_layer.update()
     mats = sorted({m for o in obs for m in o.data.materials}, key=lambda m: m.name)
     plain = [m for m in mats if m.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value > 0]
     worn = [m for m in mats if m not in plain]
@@ -440,6 +479,9 @@ def bake_surface(color_path, ao_path, size=2048, ao_dist=3.0, wear=0.8, samples=
         for n in list(m.node_tree.nodes):
             if n.type == 'TEX_IMAGE' and n.image == ao:
                 m.node_tree.nodes.remove(n)
+    for o in obs:
+        o.location = home[o]
+    bpy.context.view_layer.update()
     # 色の画像は書き出し時に glb へ入れる
     col.filepath_raw = color_path
     col.reload()
