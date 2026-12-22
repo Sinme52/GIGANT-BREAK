@@ -1,277 +1,456 @@
-"""自機（細身の人型。翼のような肩装甲、腰の推進器、左腕のブレード、右手のライフル）。
-三面図 /mnt/project-files/concept-art/player/ をもとにしている。
-部品の原点は src/player.js の関節（Group）の位置に合わせてある。座標はゲームと同じ（x 左, y 上, z 前。機体の左が +x）。"""
+"""自機。三面図 /mnt/project-files/concept-art/player/player-{front,side-left,back}-draft.png の画素を単位に、
+07号機 手作り版と同じ道具（kit.py）で組む。座標は画素（X: 正面図 x-386 で機体の左が+、Y: 側面図 x-160 で後ろが+、
+Z: 1095-縦）。1 画素 = KPX 単位。温かい灰色の装甲＋黒い骨格＋シアンの光、翼形の肩、腰に後ろ向きの推進器2基、
+右手にライフル、左腕にブレード。胴・頭・腰・肩は組み上げた姿の座標で書き、腕と脚は関節の向きで書く。"""
 import math
-from lib import Piece, material, xform
+import bmesh
+import bpy
+from mathutils import Matrix as M, Vector as V
+import kit
+from kit import Kit, frame
+from lib import material, xform
 
 PI = math.pi
+KPX = 0.0059
 AO_DIST = 0.6
 WEAR = 0.7
 EDGE_R = 0.03
 NOISE = 7.0
 
-# 関節の位置（src/player.js と同じ値）
-HIP = (0.56, 3.25, 0.0)     # 股関節（左右は x の符号）
-KNEE = (0.0, -1.3, 0.05)    # 股関節から膝
-PELVIS = (0.0, 3.3, 0.0)
-TORSO = (0.0, 3.55, 0.0)
-HEAD = (0.0, 2.0, 0.05)    # 胴から
-SHOULDER = (0.84, 1.68, 0.0)  # 胴から（肩の装甲と翼）
-ARM = (0.98, 1.5, 0.0)      # 胴から（腕の付け根）
-ELBOW = (0.0, -0.9, 0.0)   # 肩から肘
-BLADE = (0.26, -0.05, -0.05)  # 左の肘から（ブレードの付け根）
-BLADE_TILT = -0.4           # ブレードを前へ張り出す角度
-ARM_OUT = 0.3               # 腕の開き（三面図の立ち姿）
-LEG_SPREAD = 0.17
-POD_TILT = 0.5              # 腰の推進器の傾き（前が上、噴射口は後ろ下を向く）
-WING_PITCH = -0.22          # 翼の前を持ち上げる角度           # 脚の開き（股関節の z 回転）
+# 関節（ゲームの単位。src/player.js と同じ値）
+PELVIS = (0.0, 625 * KPX, 0.0)
+HIP = (86 * KPX, 550 * KPX, -30 * KPX)       # 股関節（左右は x の符号）
+LEG_SPREAD = 0.24
+KNEE = (0.0, -97 * KPX, -5 * KPX)            # 股関節から膝
+ANKLE = (0.0, -275 * KPX, -20 * KPX)         # 膝から足首（足は水平に戻す）
+TORSO = (0.0, 760 * KPX, 0.0)
+HEAD = (0.0, 185 * KPX, 40 * KPX)            # 胴から首
+SHOULDER = (110 * KPX, 150 * KPX, -20 * KPX)  # 胴から（肩の装甲と翼）
+ARM = (120 * KPX, 145 * KPX, -20 * KPX)      # 胴から（腕の付け根）
+ARM_OUT = 0.58                               # 三面図の立ち姿の腕の開き
+ELBOW = (0.0, -150 * KPX, 0.0)               # 肩から肘
+ELBOW_IN = 0.24                              # 三面図の肘の曲がり（内へ）
+BLADE = (34 * KPX, -30 * KPX, 0.0)           # 左の肘から（ブレードの付け根）
+BLADE_TILT = -0.4
+MUZZLE = (0.0, -560 * KPX, 40 * KPX)         # 右の肘から銃口
+
+FWD, BK, LT, RT, UP, DN = (0, -1, 0), (0, 1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)
+COL = dict(yellow=0xb4ad9f, yellow2=0x8f8a80, dark=0x2b2c2f, steel=0x5c5e62, grey=0x74757a, rust=0x6a5040, rubber=0x222326,
+           black=0x101113, glow=0x3fe0ff, chrome=0x9c9ea2, tread=0x3a3b3e, drill=0x6c6d70, lamp=0x3a7bff)
 
 
 def mats():
-    return dict(
-        armor=material('pl_armor', 0xaca69a, metal=0.25, rough=0.5, coat=0.15),
-        armor2=material('pl_armor2', 0x8e897f, metal=0.3, rough=0.55),
-        frame=material('pl_frame', 0x2a2b2e, metal=0.6, rough=0.5),
-        joint=material('pl_joint', 0x56585c, metal=0.85, rough=0.35),
-        nozzle=material('pl_nozzle', 0x18191c, metal=0.9, rough=0.3),
-        cyan=material('pl_cyan', 0x3fe0ff, metal=0, rough=0.3, emit=0x3fe0ff, strength=2.4),
-        blue=material('pl_blue', 0x3a7bff, metal=0, rough=0.3, emit=0x3a7bff, strength=3),
-    )
+    out = {}
+    for n in kit.MATS:
+        metal = 0.7 if n in ('dark', 'steel', 'chrome', 'grey', 'tread', 'drill') else 0.25
+        rough = 0.32 if n == 'chrome' else 0.5
+        emit = {'glow': (0x3fe0ff, 2.6), 'lamp': (0x3a7bff, 3.0)}.get(n)
+        out[n] = material('pl_' + n, COL[n], metal=metal, rough=rough, emit=emit[0] if emit else None, strength=emit[1] if emit else 1)
+    return out
+
+
+def RS(cx, w, f, b, z, p=2.4, cy=None):
+    """丸みのある 16 角の輪（超楕円）。0〜2 が前、4〜6 が +X、8〜10 が後ろ、12〜14 が -X。"""
+    m, d = (f + b) / 2, (b - f) / 2; out = []
+    for i in range(16):
+        a = math.radians(-112.5 + 22.5 * i); c, s_ = math.cos(a), math.sin(a)
+        x = math.copysign(abs(c) ** (2 / p), c); y = math.copysign(abs(s_) ** (2 / p), s_)
+        out.append(V((cx + x * w, m + y * d, z)))
+    return out
+
+
+def RY(cx, cz, rx, rz, y, p=2.2, n=16):
+    """Y 軸（前後）まわりの輪。推進器などに使う。"""
+    out = []
+    for i in range(n):
+        a = 2 * PI * i / n; c, s_ = math.cos(a), math.sin(a)
+        out.append(V((cx + math.copysign(abs(c) ** (2 / p), c) * rx, y, cz + math.copysign(abs(s_) ** (2 / p), s_) * rz)))
+    return out
+
+
+def quad(R, k, i):
+    n = len(R[0]); j = (i + 1) % n
+    return (R[k + 1][i], R[k + 1][j], R[k][j], R[k][i])
+
+
+def outw(R, k, i):
+    c = sum(R[k], V()) / len(R[k]); q = quad(R, k, i); o = sum(q, V()) / 4 - c; o.z = 0
+    return o
+
+
+def face(K, R, k, i):
+    return K.at(K.basis(quad(R, k, i), outw(R, k, i)))
+
+
+def plate(K, pts, th, out, mat='yellow', bevel=2.2):
+    """輪郭（外側の面の点）に厚みをつけた板。out は外向き。"""
+    o = V(out).normalized()
+    K.hull([V(p) for p in pts] + [V(p) - o * th for p in pts], mat, bevel)
+
+
+def strip(K, a, b, w=3.5, mat='glow', out=FWD):
+    """光の線（細い箱）"""
+    a, b = V(a), V(b); d = b - a; o = V(out)
+    x = d.normalized(); z = o - x * o.dot(x); z.normalize(); y = z.cross(x)
+    B = M(((x.x, y.x, z.x, (a.x + b.x) / 2), (x.y, y.y, z.y, (a.y + b.y) / 2), (x.z, y.z, z.z, (a.z + b.z) / 2), (0, 0, 0, 1)))
+    K.at(B).box((0, 0, 0), (d.length, w, 3), mat, bevel=.6, seg=1)
+
+
+def piston(K, a, b, r=5, outer='dark', rod='chrome'):
+    a, b = V(a), V(b); m = a.lerp(b, .55)
+    K.cyl(a, m, r, outer, 12, bevel=1)
+    K.cyl(m - (m - a).normalized() * 3, b, r * .55, rod, 10, bevel=.5)
+
+
+# ---------- 頭 ----------
+def build_head(K):
+    K.bone = 'pl_head'
+    HR = [RS(0, 22, -78, -8, 942, 2.2), RS(0, 40, -100, 6, 960, 2.4), RS(0, 50, -108, 14, 983, 2.6), RS(0, 50, -101, 16, 1006, 2.6),
+          RS(0, 40, -86, 10, 1025, 2.4), RS(0, 20, -60, -6, 1039, 2.2)]
+    K.loft(HR, 'yellow', th=0, bevel=1.8)
+    for k in (2, 3):
+        for i in (4, 5, 6, 12, 13, 14, 8, 9, 10):
+            K.rivets(quad(HR, k, i), outw(HR, k, i), step=18, ins=4, r=1.5)
+    # 目の帯（黒い溝とシアンの光）、額の溝、あご
+    K.tube([V((x, -106 + abs(x) * .22, 985 - abs(x) * .05)) for x in range(-46, 47, 8)], 7, 'black', 8, 3)
+    K.tube([V((x, -110 + abs(x) * .22, 986 - abs(x) * .05)) for x in range(-30, 31, 6)], 2.6, 'glow', 6, 3)
+    K.box((0, -99, 1014), (16, 10, 22), 'black', bevel=1.5)
+    K.box((0, -97, 1014), (24, 6, 30), 'dark', bevel=1.2)
+    K.box((0, -80, 948), (30, 22, 22), 'dark', bevel=3)
+    for x in (-8, 0, 8):
+        K.box((x, -92, 950), (4, 4, 14), 'steel', bevel=.6, seg=1)
+    K.hull([V(p) for p in ((-26, -104, 998), (26, -104, 998), (0, -112, 1030), (-18, -96, 1032), (18, -96, 1032))], 'yellow2', 1.2)
+    # 耳の円盤とアンテナ、後頭部の黒い骨
+    for s in (-1, 1):
+        K.lathe([(-6, 16), (6, 16), (8, 10)], (s * 48, -46, 986), (s, 0, 0), 'steel', 16, .8)
+        K.lathe([(0, 9), (4, 9), (6, 0)], (s * 55, -46, 986), (s, 0, 0), 'dark', 12, .4)
+        K.cyl((s * 30, -52, 1002), (s * 68, 24, 1072), 2.6, 'dark', 8, r2=1.2, bevel=0)
+        K.box((s * 34, -40, 1028), (10, 18, 10), 'dark', bevel=1.5)
+    K.box((0, 10, 980), (54, 16, 50), 'dark', bevel=3)
+    for z in (962, 976, 990):
+        K.box((0, 18, z), (46, 4, 5), 'steel', bevel=.6, seg=1)
+    K.box((0, 20, 1010), (8, 4, 24), 'glow', bevel=.5, seg=1)
+
+
+# ---------- 胴 ----------
+def build_torso(K):
+    K.bone = 'pl_torso'
+    # 腹（黒い節）
+    AB = [RS(0, 38, -38, 46, 752, 2.4), RS(0, 40, -42, 50, 800, 2.4), RS(0, 50, -52, 58, 846, 2.4)]
+    K.loft(AB, 'dark', th=0, bevel=1.5)
+    for z in (772, 792, 812, 832):
+        K.lathe([(-4, 50 + (z - 772) * .12), (4, 50 + (z - 772) * .12)], (0, 4, z), UP, 'steel', 20, .6)
+        K.box((0, -50 - (z - 772) * .1, z), (36, 8, 10), 'dark', bevel=1.5)
+    for s in (-1, 1):
+        piston(K, (s * 30, -40, 760), (s * 44, -56, 846), 4)
+    # 胸の殻
+    CH = [RS(0, 56, -62, 72, 842, 2.3), RS(0, 84, -84, 92, 866, 2.4), RS(0, 96, -92, 100, 896, 2.5), RS(0, 94, -88, 98, 924, 2.4), RS(0, 60, -62, 70, 946, 2.2)]
+    K.loft(CH, 'yellow', th=8, bevel=2, cap=(True, True))
+    for k in range(4):
+        for i in range(16):
+            if i in (0, 1, 2) and k < 3:
+                continue
+            K.rivets(quad(CH, k, i), outw(CH, k, i), step=22, ins=5, r=1.8)
+    for i in (4, 12):
+        face(K, CH, 1, i).grille(26, 18, 3, 2, 3, 4, 'steel')
+        f = face(K, CH, 2, i); f.box((0, 0, 1.2), (30, 22, 3), 'yellow2', bevel=1.2)
+    # 胸の V 字の装甲（左右）と真ん中の黒い背骨、シアンの灯り
+    for s in (-1, 1):
+        K.flip = s < 0
+        top = [(8, -98, 940), (88, -92, 932), (98, -88, 905), (74, -100, 872), (8, -108, 846)]
+        plate(K, top, 12, FWD, 'yellow', 2.2)
+        plate(K, [(16, -111, 928), (70, -104, 924), (64, -108, 892), (16, -112, 868)], 4, FWD, 'yellow2', 1)
+        K.rivets([V((14, -112, 930)), V((80, -104, 926)), V((66, -110, 878)), V((14, -114, 856))], FWD, step=16, ins=4, r=1.5)
+        strip(K, (40, -112, 913), (60, -110, 913), 3, 'glow')
+        # 首の横の装甲（上に青い灯り）
+        K.box((78, -22, 922), (34, 64, 54), 'yellow', bevel=4)
+        K.box((78, -56, 930), (22, 6, 26), 'dark', bevel=1.5)
+        K.box((78, -60, 935), (12, 3, 8), 'glow', bevel=.5, seg=1)
+        K.box((78, -22, 951), (26, 46, 6), 'yellow2', bevel=1.5)
+        # 脇の黒い板と通気口
+        K.box((100, -10, 860), (14, 70, 50), 'dark', bevel=2)
+        for z in (848, 860, 872):
+            K.box((107, -10, z), (3, 54, 5), 'black', bevel=.5, seg=1)
+    K.flip = False
+    K.box((0, -104, 890), (16, 12, 92), 'dark', bevel=2)
+    for z in (862, 878, 894, 910):
+        K.box((0, -111, z), (12, 4, 6), 'steel', bevel=.6, seg=1)
+    K.box((0, -112, 922), (14, 3, 5), 'glow', bevel=.4, seg=1)
+    K.box((0, -110, 852), (20, 3, 4), 'glow', bevel=.4, seg=1)
+    K.cyl((0, -30, 936), (0, -36, 962), 20, 'dark', 16, bevel=1.5)
+    for z in (942, 950, 958):
+        K.lathe([(-1.5, 22), (1.5, 22)], (0, -33, z), UP, 'steel', 16, .3)
+    # 背中: 背負い板・放熱口・青い灯り・背骨
+    BP = [RS(0, 66, 70, 128, 838, 3), RS(0, 74, 74, 134, 870, 3), RS(0, 74, 74, 134, 928, 3), RS(0, 60, 70, 122, 948, 3)]
+    K.loft(BP, 'yellow', th=0, bevel=2)
+    for k in range(3):
+        for i in (7, 8, 9, 10, 11):
+            K.rivets(quad(BP, k, i), outw(BP, k, i), step=20, ins=5, r=1.7)
+    bk = face(K, BP, 1, 9)
+    bk.grille(36, 44, 7, 2, 4, 5, 'steel', 0, 4)
+    K.box((0, 136, 850), (34, 4, 7), 'lamp', bevel=.5, seg=1)
+    K.box((0, 133, 850), (44, 6, 14), 'dark', bevel=1.5)
+    for s in (-1, 1):
+        K.flip = s < 0
+        K.box((48, 132, 900), (20, 6, 34), 'yellow2', bevel=1.5)
+        K.box((48, 136, 905), (8, 3, 8), 'glow', bevel=.4, seg=1)
+    K.flip = False
+    K.box((0, 70, 800), (36, 40, 90), 'dark', bevel=3)
+    for z in (770, 790, 810, 830):
+        K.box((0, 92, z), (30, 6, 8), 'steel', bevel=.8, seg=1)
+
+
+# ---------- 腰と推進器 ----------
+def build_pelvis(K):
+    K.bone = 'pl_pelvis'
+    K.box((0, 14, 702), (112, 86, 56), 'dark', bevel=5)
+    for y in (-10, 14, 38):
+        K.box((0, y, 732), (90, 8, 6), 'steel', bevel=.8, seg=1)
+    for s in (-1, 1):
+        K.lathe([(-14, 32), (14, 32), (16, 26)], (s * 70, 24, 610), (s, 0, 0), 'dark', 20, 1.2)
+        K.lathe([(0, 18), (6, 16), (8, 0)], (s * 86, 24, 610), (s, 0, 0), 'steel', 14, .6)
+    # 股の前垂れ（下へとがる）と後ろの板
+    front = [(-60, -58, 752), (60, -58, 752), (56, -64, 700), (40, -62, 620), (0, -50, 530), (-40, -62, 620), (-56, -64, 700)]
+    plate(K, front, 22, FWD, 'yellow', 2.6)
+    plate(K, [(-34, -66, 740), (34, -66, 740), (28, -68, 680), (0, -64, 600), (-28, -68, 680)], 5, FWD, 'yellow2', 1.2)
+    K.rivets([V((-50, -66, 745)), V((50, -66, 745)), V((10, -58, 560)), V((-10, -58, 560))], FWD, step=20, ins=6, r=1.8)
+    K.box((0, -70, 690), (4, 3, 36), 'glow', bevel=.4, seg=1)
+    back = [(-58, 58, 748), (58, 58, 748), (50, 64, 680), (34, 64, 590), (0, 56, 500), (-34, 64, 590), (-50, 64, 680)]
+    plate(K, back, 20, BK, 'yellow', 2.6)
+    K.box((0, 66, 640), (4, 3, 22), 'glow', bevel=.4, seg=1)
+    # 推進器（卵形の殻、後ろ下を向く噴射口）
+    for s in (-1, 1):
+        cx = s * 140
+        prof = [(-74, .18), (-62, .5), (-40, .78), (-8, .94), (50, 1.0), (110, .96), (160, .88), (186, .82)]
+        rings = [RY(cx, 640 - (y + 74) * .14, 56 * k, 100 * k, y, 2.0) for y, k in prof]
+        K.loft(rings, 'yellow', th=0, bevel=2)
+        for kk in range(1, len(rings) - 2):
+            for i in range(16):
+                if i % 2 == 0:
+                    q = quad(rings, kk, i); c = sum(q, V()) / 4
+                    K.rivets(q, c - V((cx, c.y, 640 - (c.y + 74) * .14)), step=24, ins=5, r=1.8, skip=.5)
+        # 帯と継ぎ目、上の黒い窓、横のシアン
+        for y in (-20, 100):
+            K.loft([RY(cx, 640 - (y + 74) * .14, 57 * (.99 if y > 0 else .95), 101 * (.99 if y > 0 else .95), y + d, 2.0) for d in (-3, 3)], 'dark', th=0, bevel=.6)
+        K.box((cx, 30, 742), (26, 60, 10), 'dark', rot=(-8, 0, 0), bevel=2)
+        K.box((cx, 30, 748), (14, 40, 4), 'black', rot=(-8, 0, 0), bevel=.6)
+        K.box((cx - s * 20, -70, 560), (40, 10, 16), 'black', bevel=2)    # 正面の下の溝（取っ手）
+        # 噴射口
+        nz = V((cx, 192, 640 - (192 + 74) * .14)); ax = V((0, 1, -.14)).normalized()
+        K.lathe([(0, 52), (8, 54), (30, 52), (34, 46), (34, 38)], nz - ax * 12, ax, 'dark', 32, 1.2)
+        K.lathe([(0, 38), (24, 40)], nz - ax * 2, ax, 'black', 32, 0, cap=False)
+        K.lathe([(-1, 34), (1, 34)], nz + ax * 6, ax, 'lamp', 32, 0)
+        K.lathe([(0, 14), (14, 10), (20, 0)], nz - ax * 6, ax, 'steel', 16, .5)
+        for i in range(12):
+            a = 2 * PI * i / 12
+            K.bolt(nz + ax * 22 + V((math.cos(a) * 48, 0, math.sin(a) * 48)), ax, 1.8, 'steel')
+        # 腰とつなぐ支え
+        K.box((s * 78, 20, 660), (36, 70, 60), 'dark', bevel=4)
+        piston(K, (s * 70, 50, 700), (s * 110, 90, 690), 5)
+
+
+# ---------- 脚（関節の向き。原点は関節、下が -Z） ----------
+def build_thigh(K):
+    K.bone = 'pl_thigh'
+    K.lathe([(-28, 0), (-20, 22), (0, 30), (20, 22), (28, 0)], (0, 0, 0), LT, 'steel', 20, 0)
+    TR = [RS(0, 26, -24, 26, -12, 3), RS(0, 28, -26, 30, -60, 3), RS(0, 26, -24, 28, -90, 3)]
+    K.loft(TR, 'dark', th=0, bevel=1.4)
+    plate(K, [(-30, -30, -20), (30, -30, -20), (32, -36, -70), (0, -40, -92), (-32, -36, -70)], 10, FWD, 'yellow', 2)
+    for s in (-1, 1):
+        plate(K, [(s * 30, -20, -18), (s * 30, 24, -18), (s * 34, 20, -80), (s * 32, -24, -84)], 8, (s, 0, 0), 'yellow2', 1.6)
+    piston(K, (0, 30, -10), (0, 32, -86), 6)
+    K.lathe([(-34, 26), (34, 26)], (0, 5, -97), LT, 'dark', 20, 1.5)
+    for s in (-1, 1):
+        K.lathe([(0, 22), (5, 20), (7, 10)], (s * 34, 5, -97), (s, 0, 0), 'steel', 16, .6)
+        K.lathe([(0, 9), (3, 8), (4, 0)], (s * 41, 5, -97), (s, 0, 0), 'dark', 10, .3)
+
+
+def build_shin(K):
+    K.bone = 'pl_shin'
+    # 膝当て（上がとがる）
+    plate(K, [(-26, -30, -40), (26, -30, -40), (22, -38, -6), (0, -40, 18), (-22, -38, -6)], 12, FWD, 'yellow', 2)
+    SH = [RS(0, 36, -36, 44, -24, 2.1), RS(0, 44, -42, 60, -64, 2.1), RS(0, 36, -36, 50, -120, 2.1), RS(0, 26, -26, 30, -180, 2.0),
+          RS(0, 22, -20, 24, -232, 2.0), RS(0, 22, -22, 28, -262, 2.0)]
+    K.loft(SH, 'yellow', th=8, bevel=2, cap=(True, True))
+    for k in range(5):
+        for i in range(16):
+            if i % 2 == 0:
+                K.rivets(quad(SH, k, i), outw(SH, k, i), step=20, ins=5, r=1.7, skip=.4)
+    for k, i in ((1, 1), (3, 1), (2, 9)):
+        f = face(K, SH, k, i); f.box((0, 0, 1.2), (24, 34, 3), 'yellow2', bevel=1.2)
+    face(K, SH, 2, 1).slot(0, -20, 14, 8)
+    # ふくらはぎの横のひれ（正面図で外へ張り出す）と黒い筋、シアン
+    for s in (-1, 1):
+        plate(K, [(s * 48, -20, -40), (s * 56, 30, -50), (s * 54, 36, -120), (s * 44, -10, -140)], 8, (s, 0, 0), 'yellow', 1.8)
+        K.box((s * 30, -32, -150), (6, 4, 60), 'dark', bevel=1)
+    # 後ろの骨格とピストン（開いた所から見える）
+    K.box((0, 40, -150), (26, 20, 180), 'dark', bevel=3)
+    for s in (-1, 1):
+        piston(K, (s * 12, 52, -40), (s * 12, 48, -240), 4.5)
+    K.lathe([(-28, 22), (28, 22)], (0, 20, -275), LT, 'dark', 20, 1.2)
+    for s in (-1, 1):
+        K.lathe([(0, 18), (5, 16), (7, 8)], (s * 28, 20, -275), (s, 0, 0), 'steel', 14, .5)
+
+
+def build_foot(K):
+    """足（足首が原点。水平）。地面は Z = -190。前へとがった靴と、左右の板、かかとの蹴爪。"""
+    K.bone = 'pl_foot'
+    g = -190
+    K.lathe([(-22, 0), (-16, 18), (0, 24), (16, 18), (22, 0)], (0, 0, 0), LT, 'steel', 16, 0)
+    K.box((0, 6, -40), (34, 44, 56), 'dark', bevel=4)
+    # 甲（足首の前から、つま先へ細く下がる）
+    top = [(-24, -24, -24), (24, -24, -24), (16, -96, g + 62), (0, -152, g + 10), (-16, -96, g + 62)]
+    plate(K, top, 9, (0, -.6, .8), 'yellow', 1.6)
+    plate(K, [(-14, -40, -48), (14, -40, -48), (10, -96, g + 70), (0, -126, g + 36), (-10, -96, g + 70)], 3, (0, -.6, .8), 'yellow2', .8)
+    K.hull([V(p) for p in ((-24, -40, g), (24, -40, g), (0, -158, g), (-20, -50, g + 40), (20, -50, g + 40), (0, -150, g + 9), (-18, -24, -30), (18, -24, -30))], 'dark', 1.4)
+    for s in (-1, 1):
+        # 横の板（外へ少し開く）と小さな爪
+        plate(K, [(s * 30, -34, -20), (s * 30, 40, -24), (s * 40, 58, -150), (s * 42, -40, -176), (s * 38, -86, -140)], 6, (s, 0, .15), 'yellow', 1.4)
+        plate(K, [(s * 42, -20, -70), (s * 42, 30, -74), (s * 46, 40, -140), (s * 46, -20, -156)], 3, (s, 0, .15), 'yellow2', .8)
+        K.hull([V(p) for p in ((s * 26, -60, g), (s * 40, -60, g), (s * 34, -120, g), (s * 30, -64, g + 22), (s * 38, -64, g + 18))], 'dark', 1)
+    # かかとの蹴爪と噴射口
+    plate(K, [(-20, 26, -60), (20, 26, -60), (16, 80, g + 26), (0, 90, g + 4), (-16, 80, g + 26)], 10, BK, 'yellow', 1.6)
+    K.box((0, 46, g + 18), (34, 44, 30), 'dark', bevel=3)
+    K.lathe([(0, 10), (6, 10), (8, 6)], (0, 46, g + 2), DN, 'lamp', 14, .3)
+    K.box((0, -40, g + 5), (40, 90, 10), 'dark', bevel=2)
+
+
+# ---------- 肩と翼（組み上げた姿の座標。右は鏡写し） ----------
+def build_shoulder(K, s):
+    K.bone = 'pl_shoulder_L' if s > 0 else 'pl_shoulder_R'
+    K.flip = s < 0
+    K.box((104, 12, 930), (46, 80, 56), 'yellow', bevel=4)
+    K.box((104, 12, 960), (36, 60, 6), 'yellow2', bevel=1.5)
+    K.rivets([V((82, -28, 905)), V((127, -28, 905)), V((127, -28, 955)), V((82, -28, 955))], FWD, step=14, ins=4, r=1.5)
+    K.box((104, -30, 935), (14, 3, 5), 'glow', bevel=.4, seg=1)
+    # 翼: 前の上の縁が外へ下がりながら後ろへ流れ、先がとがる
+    A, B, C = V((96, -46, 1004)), V((364, 272, 884)), V((130, 152, 912))
+    A2, C2, B2 = V((112, -34, 930)), V((132, 150, 884)), V((356, 266, 872))
+    K.hull([A, B, C, A2, C2, B2] + [p + V((-14, 6, -10)) for p in (A, C, A2, C2)], 'yellow', 2.4)
+    n = (B - A).cross(C - A).normalized()
+    if n.z < 0:
+        n = -n
+    m = (A2 - A).cross(B - A).normalized()
+    if m.y > 0:
+        m = -m
+    # 前の面の板と溝、上の面のボルト、下の縁の光
+    K.hull([A.lerp(A2, .12) + m * 1, A.lerp(B, .85) + m * 1, A2.lerp(B2, .85) + m * 1, A2.lerp(A, .12) + m * 1,
+            A.lerp(A2, .12) + m * 5, A.lerp(B, .85) + m * 5, A2.lerp(B2, .85) + m * 5, A2.lerp(A, .12) + m * 5], 'yellow2', 1)
+    K.rivets([A, B, C, C], n, step=26, ins=10, r=1.9)
+    K.seam([A, B, C, A.lerp(C, .5)], n, .2, .3, .8, .3)
+    K.tube([A2.lerp(B2, .2) + m * 4, A2.lerp(B2, .96) + m * 4], 2.4, 'glow', 6, 3)
+    K.tube([A.lerp(B, .3) + m * 6 + V((0, 0, -12)), A.lerp(B, .6) + m * 6 + V((0, 0, -16))], 2, 'glow', 6, 3)
+    K.hull([A2, B2, C2, A2 + V((10, 20, -16)), C2 + V((0, -10, -12)), B2 + V((-20, -12, -4))], 'dark', 1.5)
+    # 肩の関節（円盤）
+    K.lathe([(-16, 40), (16, 40), (20, 32)], (118, 20, 905), LT, 'dark', 28, 1.2)
+    K.lathe([(0, 26), (6, 24), (10, 12)], (136, 20, 905), LT, 'steel', 20, .6)
+    for i in range(8):
+        a = 2 * PI * i / 8
+        K.bolt((136, 20 + math.cos(a) * 32, 905 + math.sin(a) * 32), LT, 1.8, 'steel')
+    K.flip = False
+
+
+# ---------- 腕（関節の向き。原点は関節、下が -Z） ----------
+def build_uarm(K):
+    K.bone = 'pl_uarm'
+    K.lathe([(-24, 0), (-18, 22), (0, 28), (18, 22), (24, 0)], (0, 0, 0), LT, 'steel', 20, 0)
+    UA = [RS(0, 28, -30, 30, -14, 2.2), RS(0, 32, -33, 33, -56, 2.3), RS(0, 29, -30, 30, -104, 2.3), RS(0, 22, -24, 24, -126, 2.2)]
+    K.loft(UA, 'yellow', th=6, bevel=2, cap=(True, True))
+    for k in range(3):
+        for i in range(0, 16, 2):
+            K.rivets(quad(UA, k, i), outw(UA, k, i), step=18, ins=4, r=1.6, skip=.4)
+    for i in (5, 13):
+        face(K, UA, 1, i).box((0, 0, 1), (18, 30, 3), 'yellow2', bevel=1)
+    K.box((0, 0, -136), (30, 32, 20), 'dark', bevel=2)
+    K.lathe([(-24, 22), (24, 22)], (0, 0, -150), LT, 'dark', 20, 1.2)
+    for s in (-1, 1):
+        K.lathe([(0, 18), (5, 16), (7, 8)], (s * 24, 0, -150), (s, 0, 0), 'steel', 14, .5)
+
+
+def forearm(K, s):
+    FA = [RS(0, 26, -27, 27, -16, 2.2), RS(0, 34, -33, 33, -62, 2.3), RS(0, 32, -31, 31, -126, 2.3), RS(0, 24, -24, 24, -172, 2.2)]
+    K.loft(FA, 'yellow', th=6, bevel=2, cap=(True, True))
+    for k in range(3):
+        for i in range(0, 16, 2):
+            K.rivets(quad(FA, k, i), outw(FA, k, i), step=18, ins=4, r=1.6, skip=.4)
+    f = face(K, FA, 1, 5 if s > 0 else 13); f.box((0, 0, 1), (22, 50, 3), 'yellow2', bevel=1)
+    face(K, FA, 1, 1).slot(0, 10, 16, 10)
+    # 手（拳）
+    K.box((0, 0, -186), (32, 36, 28), 'dark', bevel=4)
+    K.box((0, 0, -212), (30, 38, 28), 'dark', bevel=5)
+    for i in range(4):
+        K.box((-11 + i * 7.5, -18, -212), (6, 6, 24), 'steel', bevel=1.2)
+    K.box((s * -18, -8, -198), (7, 16, 22), 'steel', bevel=2)
+
+
+def build_forearms(K):
+    K.bone = 'pl_forearmL'
+    forearm(K, 1)
+    K.box((26, 0, -50), (14, 44, 70), 'dark', bevel=2)       # ブレードの台
+    K.bone = 'pl_forearmR'
+    forearm(K, -1)
+    # ライフル（腕に沿って下へ。銃口は MUZZLE）
+    o = -40   # 腕の前（-Y）に寄せる
+    K.box((0, o, -150), (24, 40, 70), 'dark', bevel=3)          # 床尾
+    K.box((0, o, -270), (30, 48, 190), 'dark', bevel=3)          # 機関部
+    K.box((0, o - 26, -260), (18, 10, 120), 'grey', bevel=2)
+    K.box((0, o, -420), (24, 36, 120), 'dark', bevel=2.5)        # 銃身の覆い
+    for i in range(5):
+        K.box((0, o, -380 - i * 18), (26, 38, 4), 'steel', bevel=.8, seg=1)
+    K.cyl((0, o, -470), (0, o, -548), 8, 'steel', 14, bevel=.6)
+    K.lathe([(0, 12), (16, 12), (18, 8)], (0, o, -540), DN, 'dark', 14, .8)
+    K.box((0, o + 30, -250), (14, 22, 40), 'dark', rot=(-15, 0, 0), bevel=2)   # 弾倉
+    K.box((0, o - 34, -300), (12, 16, 60), 'dark', bevel=2)                     # 照準
+    K.lathe([(0, 6), (8, 6)], (0, o - 34, -268), DN, 'black', 10, .3)
+    for x in (-16, 16):
+        K.box((x, o, -320), (3, 6, 110), 'glow', bevel=.4, seg=1)
+    K.box((0, o + 25, -210), (10, 10, 26), 'steel', bevel=1.5)                 # 握り
+
+
+def build_blade(K):
+    K.bone = 'pl_blade'   # 原点は付け根。-Z へ 495 画素
+    secs = [(10, 8, 30), (-40, 12, 40), (-200, 11, 38), (-360, 9, 30), (-440, 5, 16), (-495, .6, 1.2)]
+    rings = [[V((x * w, y * d, z)) for x, y in ((0, -1), (1, -.25), (1, .35), (0, 1), (-1, .35), (-1, -.25))] for z, w, d in secs]
+    K.loft(rings, 'yellow2', th=0, bevel=.8)
+    # 背の黒い筋と、刃の両面のシアンの溝
+    K.loft([[V((x * w * 1.1, 22 + y * 5, z)) for x, y in ((0, -1), (1, 0), (0, 1), (-1, 0))] for z, w, d in secs[:4]], 'dark', th=0, bevel=.5)
+    for s in (-1, 1):
+        K.box((s * 10, -8, -210), (2, 4, 300), 'glow', bevel=.3, seg=1)
+    K.box((0, 4, 8), (30, 60, 40), 'dark', bevel=3)
+    K.box((0, 4, 30), (24, 44, 10), 'steel', bevel=1.5)
 
 
 def build():
-    m = mats()
-    A, A2, K, M, N, C, B = m['armor'], m['armor2'], m['frame'], m['joint'], m['nozzle'], m['cyan'], m['blue']
-
-    # ---------- 腰（股の前垂れ・尻の板・左右の推進器） 原点は腰の中心 ----------
-    p = Piece('pl_pelvis')
-    p.loft([(-0.05, 0.3, 0.24), (0.15, 0.27, 0.22), (0.4, 0.3, 0.24)], mat=K, segs=16, power=3)
-    p.box((0.72, 0.3, 0.44), (0, -0.12, 0), mat=K, bevel=0.06)
-    for y in (0.08, 0.22):
-        p.box((0.5, 0.05, 0.44), (0, y, 0), mat=M, bevel=0.015, segs=1)
-    # 股の前垂れ（下へとがる）
-    p.prism([(-0.34, 0.12), (0.34, 0.12), (0.26, -0.45), (0.0, -0.9), (-0.26, -0.45)], 0.2, axis='z', pos=(0, -0.05, 0.27), rot=(0.12, 0, 0), mat=A, bevel=0.04)
-    p.prism([(-0.2, 0.0), (0.2, 0.0), (0.14, -0.3), (0.0, -0.5), (-0.14, -0.3)], 0.06, axis='z', pos=(0, -0.12, 0.39), rot=(0.12, 0, 0), mat=A2, bevel=0.015)
-    p.box((0.04, 0.22, 0.03), (0, -0.25, 0.42), (0.12, 0, 0), C, bevel=0.0)
-    # 尻の板
-    p.prism([(-0.3, 0.1), (0.3, 0.1), (0.22, -0.4), (0.0, -0.72), (-0.22, -0.4)], 0.18, axis='z', pos=(0, -0.05, -0.27), rot=(-0.18, 0, 0), mat=A, bevel=0.04)
-    for y in (-0.05, -0.32):
-        p.box((0.035, 0.14, 0.03), (0, y, -0.37), (-0.18, 0, 0), C, bevel=0.0)
+    MT = mats()
+    K = Kit()
+    build_head(K); build_torso(K); build_pelvis(K)
+    build_thigh(K); build_shin(K); build_foot(K)
     for s in (-1, 1):
-        # 推進器の付け根
-        p.box((0.4, 0.32, 0.46), (s * 0.52, 0.34, -0.2), mat=K, bevel=0.05)
-        p.cyl(0.13, 0.13, 0.36, (s * 0.56, 0.34, -0.2), (0, 0, PI / 2), M, segs=14)
-        # 推進器: 前が上がり、噴射口は後ろ下を向く
-        c = (s * 0.93, 0.72, -0.42)
-        a = POD_TILT
-        ax = (0.0, math.sin(a), math.cos(a))
-        rp = (PI / 2 - a, 0, 0)
-        def P(t, up=0.0, out=0.0):
-            return (c[0] + s * out, c[1] + ax[1] * t + up * ax[2], c[2] + ax[2] * t - up * ax[1])
-        p.loft([(-0.95, 0.34, 0.4), (-0.86, 0.37, 0.45), (-0.55, 0.39, 0.49), (-0.1, 0.4, 0.5),
-                (0.3, 0.38, 0.47), (0.55, 0.31, 0.39), (0.72, 0.17, 0.23), (0.78, 0.04, 0.07)],
-               pos=c, rot=rp, mat=A, segs=28, power=2.2)
-        for t0, rx, rz in ((-0.52, 0.395, 0.495), (0.1, 0.39, 0.485), (-0.8, 0.375, 0.455)):
-            p.loft([(t0, rx, rz), (t0 + 0.04, rx, rz)], pos=c, rot=rp, mat=K, segs=28, power=2.2)
-        p.cyl(0.17, 0.17, 0.06, P(0.1, -0.1, 0.38), (0, 0, PI / 2), K, segs=18, bevel=0.01)
-        p.cyl(0.11, 0.11, 0.07, P(0.1, -0.1, 0.39), (0, 0, PI / 2), M, segs=14, bevel=0.0)
-        p.box((0.16, 0.08, 0.3), P(-0.25, 0.5, -0.05), rp, K, bevel=0.02)
-        p.box((0.03, 0.16, 0.03), P(0.0, 0.05, 0.4), rp, C, bevel=0.0)
-        # 噴射口（太い黒い筒と輪、奥に青い光）
-        p.cyl(0.41, 0.39, 0.32, P(-1.06), rp, K, segs=28, bevel=0.02, cap=False)
-        p.torus(0.37, 0.06, P(-1.22), rp, M, segs=28, rsegs=8)
-        p.cyl(0.3, 0.32, 0.24, P(-1.1), rp, N, segs=28, bevel=0.0, cap=False)
-        p.cyl(0.3, 0.3, 0.02, P(-0.98), rp, B, segs=28, bevel=0.0)
-        p.cyl(0.08, 0.12, 0.16, P(-1.04), rp, N, segs=14, bevel=0.0)
-        # 腰とつなぐ支え
-        p.box((0.32, 0.26, 0.5), (s * 0.68, 0.52, -0.3), (0.3, 0, 0), K, bevel=0.04)
-    p.finish()
-
-    # ---------- 腿（左右共通） 原点は股関節 ----------
-    p = Piece('pl_thigh')
-    p.sphere(0.22, (0, 0, 0), M, segs=16, rings=8)
-    p.loft([(-0.1, 0.14, 0.16), (-0.6, 0.15, 0.17), (-1.2, 0.12, 0.14)], mat=K, segs=14, power=2.5)
-    p.loft([(-0.12, 0.2, 0.24, 0, 0.03), (-0.4, 0.23, 0.27, 0, 0.05), (-0.8, 0.2, 0.24, 0, 0.06), (-1.1, 0.15, 0.19, 0, 0.07)],
-           mat=A, segs=22, power=2.6)
-    p.box((0.1, 0.42, 0.05), (0.0, -0.6, 0.31), (0.05, 0, 0), K, bevel=0.015)
-    p.box((0.035, 0.2, 0.03), (0.0, -0.6, 0.335), (0.05, 0, 0), C, bevel=0.0)
-    for s in (-1, 1):
-        # 腿の外側の殻（下で外へ張り出す）
-        p.box((0.08, 0.8, 0.42), (s * 0.24, -0.62, 0.02), (0, 0, s * 0.1), A2, bevel=0.03, taper=(0.7, 1))
-        p.box((0.03, 0.25, 0.03), (s * 0.29, -0.7, 0.2), (0, 0, s * 0.1), C, bevel=0.0)
-    p.box((0.3, 0.3, 0.2), (0, -1.08, 0.12), mat=K, bevel=0.04)
-    p.cyl(0.21, 0.21, 0.56, KNEE, (0, 0, PI / 2), K, segs=18, bevel=0.03)
-    p.cyl(0.19, 0.19, 0.5, KNEE, (0, 0, PI / 2), M, segs=16, bevel=0.03)
-    p.cyl(0.11, 0.11, 0.56, KNEE, (0, 0, PI / 2), K, segs=12, bevel=0.02)
-    p.finish(scale=(1.0, 1.0, 1.2))
-
-    # ---------- すね・足（左右共通） 原点は膝 ----------
-    p = Piece('pl_shin')
-    # 膝当て（上がとがる）
-    p.prism([(-0.2, -0.1), (0.2, -0.1), (0.18, 0.25), (0.0, 0.42), (-0.18, 0.25)], 0.14, axis='z', pos=(0, -0.2, 0.25), rot=(-0.2, 0, 0), mat=A, bevel=0.035)
-    p.box((0.03, 0.16, 0.03), (0, -0.12, 0.34), (-0.2, 0, 0), C, bevel=0.0)
-    # 骨格とピストン（後ろから見える）
-    p.loft([(-0.15, 0.13, 0.13), (-1.4, 0.12, 0.12)], mat=K, segs=12)
-    for s in (-1, 1):
-        p.cyl(0.05, 0.05, 0.9, (s * 0.09, -0.85, -0.2), mat=M, segs=8, bevel=0.0)
-        p.cyl(0.07, 0.07, 0.4, (s * 0.09, -0.55, -0.2), mat=K, segs=8, bevel=0.01)
-    # すねの装甲（前と外側を覆い、後ろは開いている）
-    p.loft([(-0.32, 0.17, 0.17, 0, 0.08), (-0.75, 0.22, 0.22, 0, 0.08), (-1.15, 0.17, 0.18, 0, 0.06), (-1.42, 0.13, 0.14, 0, 0.05)],
-           mat=A, segs=22, power=2.4)
-    for s in (-1, 1):
-        p.box((0.05, 0.55, 0.3), (s * 0.2, -0.85, -0.04), (0, 0, -s * 0.1), A, bevel=0.025, taper=(1, 0.6))
-        p.box((0.03, 0.12, 0.03), (s * 0.23, -0.95, 0.08), (0, 0, -s * 0.1), C, bevel=0.0)
-    p.box((0.1, 0.45, 0.05), (0, -0.85, 0.28), (0.05, 0, 0), K, bevel=0.015)
-    # 足首と足の装甲
-    p.sphere(0.16, (0, -1.45, 0), M, segs=14, rings=8)
-    p.loft([(-1.38, 0.18, 0.2, 0, 0.0), (-1.62, 0.22, 0.3, 0, 0.02), (-1.85, 0.2, 0.32, 0, 0.04), (-1.95, 0.18, 0.3, 0, 0.04)],
-           mat=A2, segs=18, power=2.8)
-    # つま先の爪（前へとがって下がる）と左右の小さな爪
-    p.prism([(0.1, -1.5), (0.4, -1.56), (1.08, -1.95), (0.12, -1.95)], 0.3, axis='x', mat=A, bevel=0.03)
-    for s in (-1, 1):
-        p.prism([(0.1, -1.72), (0.34, -1.74), (0.78, -1.95), (0.1, -1.95)], 0.08, axis='x', pos=(s * 0.2, 0, 0), mat=K, bevel=0.01)
-    p.box((0.03, 0.03, 0.3), (0, -1.66, 0.4), (-0.55, 0, 0), C, bevel=0.0)
-    # かかとの蹴爪と噴射口
-    p.prism([(-0.15, -1.5), (-0.62, -1.95), (-0.12, -1.95)], 0.2, axis='x', mat=A, bevel=0.02)
-    p.box((0.24, 0.2, 0.14), (0, -1.66, -0.3), mat=K, bevel=0.03)
-    p.box((0.14, 0.1, 0.02), (0, -1.66, -0.375), mat=B, bevel=0.0)
-    p.finish(scale=(1.0, 1.0, 1.3))
-
-    # ---------- 胴 原点は腰の上 ----------
-    p = Piece('pl_torso')
-    p.loft([(-0.05, 0.27, 0.22), (0.3, 0.25, 0.2), (0.62, 0.32, 0.24)], mat=K, segs=16, power=3)
-    for y in (0.12, 0.26, 0.4):
-        p.box((0.46, 0.06, 0.36), (0, y, 0.03), mat=M, bevel=0.015, segs=1)
-    p.loft([(0.6, 0.26, 0.24, 0, 0.0), (0.95, 0.4, 0.32, 0, 0.03), (1.35, 0.52, 0.37, 0, 0.04), (1.72, 0.55, 0.36, 0, 0.02), (1.95, 0.42, 0.3, 0, 0.0)],
-           mat=A, segs=8, power=1.6, bevel=0.03)
-    # 胸の V 字の装甲と、その下の黒い層
-    p.prism([(-0.5, 1.9), (0.5, 1.9), (0.36, 1.3), (0.0, 0.8), (-0.36, 1.3)], 0.12, axis='z', pos=(0, 0, 0.34), rot=(-0.08, 0, 0), mat=K, bevel=0.03)
-    for s in (-1, 1):
-        prof = [(s * x, y) for x, y in ((0.07, 1.86), (0.5, 1.86), (0.44, 1.42), (0.3, 1.2), (0.07, 1.02))]
-        p.prism(prof if s > 0 else list(reversed(prof)), 0.09, axis='z', pos=(0, 0, 0.42), rot=(-0.08, s * 0.12, 0), mat=A, bevel=0.025)
-        prof = [(s * x, y) for x, y in ((0.12, 1.8), (0.4, 1.8), (0.36, 1.5), (0.12, 1.3))]
-        p.prism(prof if s > 0 else list(reversed(prof)), 0.04, axis='z', pos=(0, 0, 0.48), rot=(-0.08, s * 0.12, 0), mat=A2, bevel=0.012)
-    p.box((0.035, 0.6, 0.03), (0, 1.42, 0.45), (-0.08, 0, 0), C, bevel=0.0)
-    p.box((0.18, 0.035, 0.03), (0, 1.12, 0.44), (-0.08, 0, 0), C, bevel=0.0)
-    for y in (0.72, 0.86):
-        p.box((0.38 + (y - 0.7) * 1.2, 0.07, 0.08), (0, y, 0.3), mat=A2, bevel=0.02)
-    for s in (-1, 1):
-        p.box((0.1, 0.05, 0.03), (s * 0.26, 1.6, 0.47), (-0.08, 0, 0), C, bevel=0.0)
-        p.box((0.12, 0.2, 0.06), (s * 0.4, 1.45, 0.4), (-0.08, 0, s * 0.2), K, bevel=0.015)
-        # 首の横の装甲（青い灯り）
-        p.box((0.26, 0.5, 0.4), (s * 0.42, 1.92, -0.02), (0, 0, -s * 0.08), A, bevel=0.04, taper=(0.75, 0.9))
-        p.box((0.07, 0.09, 0.03), (s * 0.42, 1.95, 0.19), mat=C, bevel=0.0)
-        p.box((0.07, 0.09, 0.03), (s * 0.42, 1.95, -0.23), mat=C, bevel=0.0)
-    p.cyl(0.14, 0.17, 0.3, (0, 2.0, 0.0), mat=K, segs=14)
-    # 背中: 背骨の板・通気口・青い灯り
-    p.box((0.36, 1.2, 0.16), (0, 1.3, -0.36), mat=K, bevel=0.03)
-    p.box((0.42, 0.5, 0.14), (0, 1.72, -0.4), mat=A, bevel=0.03, taper=(0.8, 1))
-    p.vents((0, 1.72, -0.48), (0.26, 0.28), 5, axis='x', normal=(0, 0, -1), mat=N, frame=K)
-    p.box((0.22, 0.09, 0.04), (0, 1.3, -0.45), mat=B, bevel=0.0)
-    for y in (0.95, 1.08):
-        p.box((0.3, 0.06, 0.06), (0, y, -0.44), mat=M, bevel=0.01)
-    p.box((0.2, 0.4, 0.1), (0, 0.7, -0.33), mat=K, bevel=0.02)
-    p.finish(scale=(1.0, 1.0, 1.32))
-
-    # ---------- 頭 原点は首 ----------
-    p = Piece('pl_head')
-    p.loft([(0.05, 0.14, 0.15, 0, 0.0), (0.18, 0.23, 0.23, 0, 0.02), (0.36, 0.25, 0.24, 0, 0.0), (0.5, 0.19, 0.19, 0, -0.02), (0.57, 0.08, 0.1, 0, -0.03)],
-           mat=A, segs=22, power=2.3)
-    p.box((0.07, 0.18, 0.44), (0, 0.48, 0.0), mat=A2, bevel=0.025)
-    p.prism([(-0.22, 0.0), (0.22, 0.0), (0.14, 0.1), (0.0, 0.2), (-0.14, 0.1)], 0.12, axis='z', pos=(0, 0.33, 0.2), rot=(0.3, 0, 0), mat=A, bevel=0.02)
-    p.box((0.44, 0.12, 0.14), (0, 0.27, 0.2), mat=K, bevel=0.03)
-    p.box((0.34, 0.045, 0.04), (0, 0.27, 0.27), mat=C, bevel=0.0)
-    p.prism([(-0.13, 0.16), (0.13, 0.16), (0.07, -0.02), (-0.07, -0.02)], 0.16, axis='z', pos=(0, 0.02, 0.16), mat=A2, bevel=0.02)
-    p.box((0.04, 0.16, 0.03), (0, 0.42, -0.24), mat=C, bevel=0.0)
-    for s in (-1, 1):
-        p.cyl(0.08, 0.08, 0.08, (s * 0.21, 0.3, 0.0), (0, 0, PI / 2), M, segs=12)
-        p.cyl(0.012, 0.025, 0.75, (s * 0.25, 0.68, -0.02), (0, 0, -s * 0.5), K, segs=6, bevel=0.0)
-    p.finish()
-
-    # ---------- 肩と翼（左右で別の部品） 原点は肩の装甲の付け根 ----------
-    for name, s in (('pl_shoulder_L', 1), ('pl_shoulder_R', -1)):
-        p = Piece(name)
-        p.box((0.34, 0.36, 0.44), (s * 0.05, 0.02, 0), mat=K, bevel=0.05)
-        p.cyl(0.2, 0.2, 0.14, (s * 0.24, -0.02, 0.0), (0, 0, PI / 2), M, segs=18)
-        p.cyl(0.1, 0.1, 0.18, (s * 0.26, -0.02, 0.0), (0, 0, PI / 2), K, segs=12)
-        # 翼: 根元が厚く、外へ下がりながら後ろへ流れて細くなる
-        d = 0.36
-        rot = (WING_PITCH, 0, -s * (PI / 2 + d))
-        root = (s * 0.02, 0.58, 0.05)
-        secs = [(0.0, 0.25, 0.72, 0, 0.0), (0.45, 0.23, 0.66, 0, -0.2), (0.95, 0.16, 0.5, 0, -0.55),
-                (1.35, 0.08, 0.3, 0, -0.9), (1.62, 0.02, 0.09, 0, -1.15)]
-        p.loft(secs, pos=root, rot=rot, mat=A, segs=16, power=1.35)
-        p.loft([(y, rx * 0.8, rz * 0.9, 0, cz - 0.04) for (y, rx, rz, cx, cz) in secs[:-1]],
-               pos=(root[0], root[1] - 0.08, root[2]), rot=rot, mat=K, segs=16, power=1.35)
-        u = (s * math.cos(d), -math.sin(d))
-        cp, sp = math.cos(WING_PITCH), math.sin(WING_PITCH)
-        def at(y, z, up=0.0):
-            ly, lz = u[1] * y + up, z   # 翼の前上げ（x 軸まわり）を同じようにかける
-            return (root[0] + u[0] * y, root[1] + ly * cp - lz * sp, root[2] + ly * sp + lz * cp)
-        # 前の縁と後ろの縁の光
-        p.tube([at(0.3, 0.57, 0.06), at(0.95, -0.06, 0.04), at(1.4, -0.68, 0.02)], 0.026, C, segs=6)
-        p.tube([at(0.9, -0.98, 0.05), at(1.45, -1.2, 0.02)], 0.024, C, segs=6)
-        p.tube([at(0.15, -0.7, 0.1), at(0.7, -0.95, 0.08)], 0.02, K, segs=6)
-        p.finish()
-
-    # ---------- 上腕（左右共通） 原点は肩。下へ垂れた形 ----------
-    p = Piece('pl_uarm')
-    p.sphere(0.21, (0, 0, 0), M, segs=14, rings=8)
-    p.loft([(-0.1, 0.15, 0.16), (-0.45, 0.16, 0.17), (-0.82, 0.13, 0.14)], mat=K, segs=14, power=2.5)
-    p.loft([(-0.08, 0.21, 0.23, 0, 0.02), (-0.35, 0.25, 0.26, 0, 0.03), (-0.65, 0.19, 0.2, 0, 0.02)], mat=A, segs=18, power=2.6)
-    for s in (-1, 1):
-        p.box((0.03, 0.22, 0.03), (s * 0.24, -0.32, 0.1), mat=C, bevel=0.0)
-    p.cyl(0.15, 0.15, 0.34, ELBOW, (0, 0, PI / 2), M, segs=14)
-    p.cyl(0.09, 0.09, 0.4, ELBOW, (0, 0, PI / 2), K, segs=10)
-    p.finish()
-
-    # ---------- 右の前腕とライフル 原点は肘。下へ垂れた形（ゲームでは前へ構える） ----------
-    p = Piece('pl_forearmR')
-    forearm(p, -1, A, A2, K, M, C)
-    r = (0.0, 0.0, 0.2)   # ライフルの通る線（手の前）
-    p.box((0.15, 0.24, 0.24), (r[0], -0.98, r[2] - 0.08), mat=K, bevel=0.03)
-    p.box((0.16, 0.5, 0.22), (r[0], -0.3, r[2] + 0.02), mat=K, bevel=0.03)
-    p.box((0.2, 1.55, 0.3), (r[0], -1.25, r[2]), mat=K, bevel=0.03)
-    p.box((0.15, 0.95, 0.18), (r[0], -2.45, r[2] + 0.04), mat=K, bevel=0.02)
-    p.cyl(0.06, 0.06, 0.6, (r[0], -3.15, r[2] + 0.04), mat=M, segs=10, bevel=0.0)
-    p.cyl(0.08, 0.08, 0.14, (r[0], -3.47, r[2] + 0.04), mat=K, segs=10, bevel=0.01)
-    p.box((0.1, 0.16, 0.3), (r[0], -1.3, r[2] + 0.26), (-0.25, 0, 0), K, bevel=0.02)
-    p.box((0.06, 0.34, 0.1), (r[0], -1.4, r[2] - 0.19), mat=M, bevel=0.015)
-    p.box((0.02, 0.9, 0.04), (r[0] - 0.105, -1.5, r[2] + 0.02), mat=C, bevel=0.0)
-    p.box((0.02, 0.5, 0.04), (r[0] + 0.105, -1.3, r[2] + 0.02), mat=C, bevel=0.0)
-    for i in range(4):
-        p.box((0.17, 0.03, 0.2), (r[0], -2.05 - i * 0.14, r[2] + 0.04), mat=M, bevel=0.0)
-    p.finish()
-
-    # ---------- 左の前腕 原点は肘 ----------
-    p = Piece('pl_forearmL')
-    forearm(p, 1, A, A2, K, M, C)
-    p.box((0.12, 0.62, 0.2), (0.22, -0.45, 0.0), mat=K, bevel=0.03)
-    p.finish()
-
-    # ---------- 左腕のブレード 原点は付け根（前腕の外側）。手の先へ伸びる ----------
-    p = Piece('pl_blade')
-    p.loft([(0.18, 0.07, 0.12), (-0.25, 0.1, 0.17), (-1.0, 0.09, 0.17), (-1.9, 0.07, 0.15), (-2.45, 0.035, 0.08), (-2.8, 0.004, 0.01)],
-           mat=A2, segs=4, power=1.0)
-    p.loft([(0.1, 0.03, 0.2, 0, -0.04), (-1.9, 0.03, 0.17, 0, -0.03), (-2.4, 0.02, 0.08, 0, -0.02)], mat=K, segs=8, power=2.0)
-    for sx in (-1, 1):
-        p.box((0.02, 1.8, 0.03), (sx * 0.06, -1.05, 0.04), mat=C, bevel=0.0)
-    p.box((0.18, 0.45, 0.3), (0.0, 0.05, -0.02), mat=K, bevel=0.03)
-    p.finish()
-
-
-def forearm(p, s, A, A2, K, M, C):
-    """前腕と手（肘から下へ）。s は左右（+1 が左）。"""
-    p.loft([(-0.08, 0.15, 0.15), (-0.3, 0.2, 0.19), (-0.6, 0.19, 0.18), (-0.82, 0.14, 0.14)], mat=A, segs=18, power=2.6)
-    p.box((0.05, 0.5, 0.22), (s * 0.19, -0.45, 0.0), mat=A2, bevel=0.015)
-    p.box((0.02, 0.3, 0.03), (s * 0.215, -0.45, 0.06), mat=C, bevel=0.0)
-    p.box((0.22, 0.24, 0.24), (0, -0.98, 0.04), mat=K, bevel=0.04)
-    for i in range(3):
-        p.box((0.05, 0.16, 0.08), (-0.07 + i * 0.07, -1.06, 0.15), mat=M, bevel=0.01)
+        build_shoulder(K, s)
+    build_uarm(K); build_forearms(K); build_blade(K)
+    # 部品の原点（画素）。組み上げた姿の座標で書いた部品だけ
+    torso = V((0, 0, 760))
+    origins = {'pl_torso': torso, 'pl_pelvis': V((0, 0, 625)), 'pl_head': torso + V((0, -40, 185)),
+               'pl_shoulder_L': torso + V((110, 20, 150)), 'pl_shoulder_R': torso + V((-110, 20, 150))}
+    for name, b in K.b.items():
+        bmesh.ops.remove_doubles(b, verts=b.verts, dist=.05)
+        o = origins.get(name, V((0, 0, 0)))
+        bmesh.ops.transform(b, matrix=M.Scale(KPX, 4) @ M.Translation(-o), verts=b.verts)
+        me = bpy.data.meshes.new(name); b.to_mesh(me); b.free()
+        mi = [p.material_index for p in me.polygons]
+        used = sorted(set(mi)); remap = {old: new for new, old in enumerate(used)}
+        for i in used:
+            me.materials.append(MT[kit.MATS[i]])
+        me.polygons.foreach_set('material_index', [remap[i] for i in mi])
+        me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(50))
+        ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob)
+        w = ob.modifiers.new('w', 'WEIGHTED_NORMAL'); w.weight = 100; w.keep_sharp = True
+        bpy.context.view_layer.objects.active = ob; bpy.ops.object.modifier_apply(modifier='w')
+        print('PIECE', name, len(me.polygons))
 
 
 def layout():
-    """プレビュー用の組み立て（ゲームの関節位置と同じ。腕は三面図のように垂らす）。"""
+    """組み上げた姿（三面図の立ち姿。ゲームの関節と同じ）。"""
     torso = xform(TORSO)
     out = [
         ('pl_pelvis', [xform(PELVIS)]),
@@ -281,19 +460,20 @@ def layout():
         ('pl_shoulder_R', [torso @ xform((-SHOULDER[0], SHOULDER[1], SHOULDER[2]))]),
     ]
     uarms, fores = [], {}
-    for s, side in ((1, 'L'), (-1, 'R')):
+    for s, side in ((-1, 'R'), (1, 'L')):
         sh = torso @ xform((s * ARM[0], ARM[1], ARM[2]), (0, 0, s * ARM_OUT))
         uarms.append(sh)
-        el = sh @ xform(ELBOW, (0.08, 0, -s * 0.12))
-        fores[side] = el
+        fores[side] = sh @ xform(ELBOW, (0, 0, -s * ELBOW_IN))
     out += [('pl_uarm', uarms), ('pl_forearmL', [fores['L']]), ('pl_forearmR', [fores['R']]),
             ('pl_blade', [fores['L'] @ xform(BLADE, (BLADE_TILT, 0, 0))])]
-    thighs, shins = [], []
+    thighs, shins, feet = [], [], []
     for s in (-1, 1):
         hip = xform((s * HIP[0], HIP[1], HIP[2]), (0, 0, s * LEG_SPREAD))
         thighs.append(hip)
-        shins.append(hip @ xform(KNEE))
-    out += [('pl_thigh', thighs), ('pl_shin', shins)]
+        kn = hip @ xform(KNEE)
+        shins.append(kn)
+        feet.append(kn @ xform(ANKLE, (0, 0, -s * LEG_SPREAD)))
+    out += [('pl_thigh', thighs), ('pl_shin', shins), ('pl_foot', feet)]
     return out
 
 

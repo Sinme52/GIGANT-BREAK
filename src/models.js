@@ -106,6 +106,8 @@ export async function loadModels(base = './models/', onProgress = () => {}) {
   ready = true;
 }
 
+export function hasPiece(name) { return pieces.has(name); }
+
 // 部品の複製を parent に付ける。位置・回転を足すこともできる（左右で同じ部品を使うとき用）。
 export function attach(parent, name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   const src = pieces.get(name);

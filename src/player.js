@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, mat, glow, box, cyl, group, sphere, approachAngle, rand, segSphere } from './util.js';
 import { ARENA_R } from './world.js';
-import { attach, pickVariants } from './models.js';
+import { attach, hasPiece, pickVariants } from './models.js';
 
 // 調整用の数値（遊びながら変える前提）
 export const P = {
@@ -83,58 +83,63 @@ export class Player {
     this.root = group(null);
     const body = this.body = group(this.root, 0, 0, 0);
     // 腰（左右の推進器ごと）
-    const pelvis = this.pelvis = group(body, 0, 3.3, 0);
+    const pelvis = this.pelvis = group(body, 0, 3.69, 0);
     attach(pelvis, 'pl_pelvis');
     // 脚（少し開いた立ち姿）
     this.legs = [];
     for (const s of [-1, 1]) {
-      const hip = group(body, s * 0.56, 3.25, 0);
-      hip.rotation.z = s * 0.17;
+      // 寸法は blender/player.py の関節と同じ（三面図 1 画素 = 0.0059）
+      const hip = group(body, s * 0.507, 3.245, -0.177);
+      hip.rotation.z = s * 0.24;
       attach(hip, 'pl_thigh');
-      const knee = group(hip, 0, -1.3, 0.05);
+      const knee = group(hip, 0, -0.572, -0.03);
       attach(knee, 'pl_shin');
+      // 足は水平に戻す
+      const ankle = group(knee, 0, -1.62, -0.118);
+      ankle.rotation.z = -s * 0.24;
+      if (hasPiece('pl_foot')) attach(ankle, 'pl_foot');   // Meshy 版（?models=meshy）には足の部品がない
       // かかとの噴射
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.2, 8), glow(0x60a8ff, 0.8));
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.2, 8), glow(0x60a8ff, 0.8));
       flame.rotation.x = Math.PI;
-      flame.position.set(0, -2.3, -0.36);
-      knee.add(flame);
+      flame.position.set(0, -1.72, -0.3);
+      ankle.add(flame);
       this.legs.push({ hip, knee, flame });
     }
     // 胴と頭、翼のような肩
-    const torso = this.torso = group(body, 0, 3.55, 0);
+    const torso = this.torso = group(body, 0, 4.484, 0);
     attach(torso, 'pl_torso');
-    const head = group(torso, 0, 2.0, 0.05);
+    const head = group(torso, 0, 1.09, 0.236);
     attach(head, 'pl_head');
-    attach(group(torso, 0.84, 1.68, 0), 'pl_shoulder_L');
-    attach(group(torso, -0.84, 1.68, 0), 'pl_shoulder_R');
+    attach(group(torso, 0.649, 0.885, -0.118), 'pl_shoulder_L');
+    attach(group(torso, -0.649, 0.885, -0.118), 'pl_shoulder_R');
     // 腰の推進器の炎（回避のときに噴く）と、推進器の上から出るミサイル。
-    // 推進器は前が上がり、噴射口は後ろ下を向く（blender/player.py の POD_TILT と同じ角度）
+    // 推進器の噴射口は後ろで少し下を向く（blender/player.py の推進器と同じ位置）
     this.backFlames = [];
     this.podMuzzles = [];
-    const tilt = 0.5;
+    const tilt = 0.14;
     for (const s of [-1, 1]) {
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.0, 10), glow(0x60a8ff, 0.85));
-      f.position.set(s * 0.93, 0.72 - 2.22 * Math.sin(tilt), -0.42 - 2.22 * Math.cos(tilt));
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.0, 10), glow(0x60a8ff, 0.85));
+      f.position.set(s * 0.826, -0.13 - 1.0 * Math.sin(tilt), -1.133 - 1.0 * Math.cos(tilt));
       f.rotation.x = -(Math.PI / 2 + tilt);
       pelvis.add(f);
       this.backFlames.push(f);
-      this.podMuzzles.push(group(pelvis, s * 0.93, 1.2, -0.68));
+      this.podMuzzles.push(group(pelvis, s * 0.826, 0.69, -0.18));
     }
     this.podMuzzle = this.podMuzzles[0];
     this.missileSide = 0;
     // 右腕とライフル（肩→肘。ゲームでは前へ構える）
-    const armR = this.armR = group(torso, -0.98, 1.5, 0);
+    const armR = this.armR = group(torso, -0.708, 0.855, -0.118);
     attach(armR, 'pl_uarm');
-    const elR = this.elbowR = group(armR, 0, -0.9, 0);
+    const elR = this.elbowR = group(armR, 0, -0.885, 0);
     attach(elR, 'pl_forearmR');
-    this.muzzle = group(elR, 0, -3.6, 0.24);
+    this.muzzle = group(elR, 0, -3.3, 0.236);
     // 左腕とブレード（とどめはこのブレードを突き刺す）
-    const armL = this.armL = group(torso, 0.98, 1.5, 0);
+    const armL = this.armL = group(torso, 0.708, 0.855, -0.118);
     attach(armL, 'pl_uarm');
-    const elL = this.elbowL = group(armL, 0, -0.9, 0);
+    const elL = this.elbowL = group(armL, 0, -0.885, 0);
     attach(elL, 'pl_forearmL');
     // ブレードは前腕の外側から斜め前へ張り出す。突き刺すときは刃の向きへ伸ばす
-    const mount = group(elL, 0.26, -0.05, -0.05);
+    const mount = group(elL, 0.2, -0.177, 0);
     mount.rotation.x = -0.4;
     this.pile = group(mount, 0, 0, 0);
     attach(this.pile, 'pl_blade');
@@ -142,10 +147,10 @@ export class Player {
     // ブレードの刃の光（近づいたときだけ強く光る）
     this.blade = new THREE.Group();
     this.pile.add(this.blade);
-    const bm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.5, 0.38), glow(0x80f0ff, 0.45));
-    bm.position.y = -1.45;
-    const core = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.4, 0.08), glow(0xffffff, 1, 4));
-    core.position.set(0, -1.45, 0.17);
+    const bm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.7, 0.42), glow(0x80f0ff, 0.45));
+    bm.position.y = -1.5;
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.03, 2.6, 0.05), glow(0xffffff, 1, 4));
+    core.position.set(0, -1.5, 0.2);
     this.blade.add(bm, core);
     this.blade.scale.y = 0.01;
     this.blade.visible = false;

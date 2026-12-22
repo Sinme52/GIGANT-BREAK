@@ -17,6 +17,30 @@ STYLE = {
              'chrome': (.64, .62, .58), 'tread': (.29, .26, .23), 'drill': (.50, .47, .42), 'lamp': (.4, 1, .95), 'core': (.4, 1, .9)},
         paint=('yellow', 'yellow2'), metal=('dark', 'steel', 'grey', 'chrome', 'tread', 'drill', 'rust', 'rubber'),
         chip=.74, rust=.52),
+    'player': dict(
+        pal={'yellow': (.70, .68, .63), 'yellow2': (.55, .53, .49), 'dark': (.17, .17, .18), 'steel': (.36, .37, .38),
+             'grey': (.46, .46, .47), 'rust': (.38, .30, .24), 'rubber': (.13, .13, .14), 'black': (.05, .05, .055),
+             'chrome': (.6, .6, .62), 'tread': (.25, .25, .26), 'drill': (.42, .42, .43), 'lamp': (.25, .5, 1), 'glow': (.3, .9, 1)},
+        paint=('yellow', 'yellow2'), metal=('dark', 'steel', 'grey', 'chrome', 'tread', 'drill', 'rubber'),
+        chip=.82, rust=.66),
+    'borg': dict(
+        pal={'yellow': (.42, .24, .19), 'yellow2': (.44, .43, .41), 'dark': (.19, .18, .17), 'steel': (.40, .39, .37),
+             'grey': (.33, .32, .31), 'rust': (.40, .24, .14), 'rubber': (.13, .12, .11), 'black': (.05, .045, .04),
+             'chrome': (.58, .56, .52), 'tread': (.78, .60, .14), 'drill': (.45, .44, .41), 'lamp': (1, .7, .3), 'glow': (1, .6, .2)},
+        paint=('yellow', 'yellow2', 'tread'), metal=('dark', 'steel', 'grey', 'chrome', 'drill', 'rust', 'rubber'),
+        chip=.58, rust=.45),
+    'vesper': dict(
+        pal={'yellow': (.78, .76, .72), 'yellow2': (.27, .21, .34), 'dark': (.12, .115, .13), 'steel': (.34, .34, .36),
+             'grey': (.25, .19, .32), 'rust': (.19, .14, .23), 'rubber': (.09, .085, .1), 'black': (.04, .035, .045),
+             'chrome': (.58, .58, .62), 'tread': (.16, .15, .18), 'drill': (.4, .4, .43), 'lamp': (.3, .55, 1), 'glow': (.35, .9, 1)},
+        paint=('yellow', 'yellow2', 'grey', 'rust'), metal=('dark', 'steel', 'chrome', 'tread', 'drill', 'rubber'),
+        chip=.76, rust=.8),
+    'maestro': dict(
+        pal={'yellow': (.62, .47, .24), 'yellow2': (.15, .135, .125), 'dark': (.1, .09, .085), 'steel': (.34, .31, .27),
+             'grey': (.2, .18, .16), 'rust': (.3, .1, .24), 'rubber': (.08, .07, .07), 'black': (.035, .03, .03),
+             'chrome': (.78, .64, .36), 'tread': (.13, .12, .11), 'drill': (.45, .39, .3), 'lamp': (1, .55, .9), 'glow': (1, .35, .85)},
+        paint=('yellow2', 'grey'), metal=('yellow', 'chrome', 'dark', 'steel', 'tread', 'drill', 'rubber', 'rust'),
+        chip=.8, rust=.75),
 }[NAME]
 names = [n.split('_', 1)[1] if '_' in n else n for n in json.load(open(os.path.join(MP, 'mats.json')))]
 
@@ -48,7 +72,7 @@ PAL = STYLE['pal']
 out = np.zeros((len(v), 3), np.float32)
 for k, n in enumerate(names):
     out[m == k] = PAL.get(n, (.5, .5, .5))
-painted = I(*STYLE['paint']); metal = I(*STYLE['metal']); glow = I('lamp', 'core')
+painted = I(*STYLE['paint']); metal = I(*STYLE['metal']); glow = I('lamp', 'core', 'glow')
 g = fbm(70); st = fbm(7, 3, 9); vert = np.clip(1 - np.abs(N[:, 2]) * 1.6, 0, 1)
 # 色むら・雨だれ・日焼け
 out *= (.84 + .30 * g)[:, None]

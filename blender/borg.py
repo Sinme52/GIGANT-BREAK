@@ -1,267 +1,277 @@
-"""ボルグ（四脚の移動要塞）。三面図 /mnt/project-files/concept-art/bosses/borg-*-draft.png に合わせてある。
-錆びた赤と灰色の装甲、黄色と黒の警告縞。脚は胴の真下へ柱のように伸び、足はピラミッド形。
+"""ボルグ（四脚の移動要塞）。三面図 /mnt/project-files/concept-art/bosses/borg-{front,side-left,back}-draft.png の画素を
+単位に、07号機 手作り版と同じ道具（kit.py）で組む。座標は画素（X: 正面図 x-384 で機体の左が+、Y: 側面図 x-797 で後ろが+、
+Z: 1040-縦）。1 画素 = KPX 単位。錆びた赤と灰色の装甲、黄と黒の警告縞。脚は胴の下の四隅から柱のように伸び、足は台形。
 腹の下に檻に入った炉心、前に連装主砲、その後ろの左右にミサイル箱、中心線に煙突 3 本、後ろに後部砲塔。
-部品の原点は src/bosses/borg.js の関節（Group）に合わせてある。座標はゲームと同じ（x 左, y 上, z 前）。"""
+部品の原点は src/bosses/borg.js の関節（Group）に合わせてある。"""
 import math
-from lib import Piece, material, xform
+from mathutils import Matrix as M, Vector as V
+import kit
+from kit import Kit, frame
+from kitx import RS, quad, outw, face, plate, piston, hose, rail, stripes, boxd, onface, finalize, mats as kmats, _clip  # noqa: F401
+from lib import xform
 
 PI = math.pi
+KPX = 0.0196
 AO_DIST = 2.5
 EDGE_R = 0.12
 NOISE = 1.4
 WEAR = 1.0
+FWD, BK, LT, RT, UP, DN = (0, -1, 0), (0, 1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)
 
 BODY_Y = 13.0
-HIP = (2.6, -4.1, 9.4)     # 胴から股関節（x, z は左右・前後の符号を掛ける）
+HIP = (4.4, -4.1, 9.4)     # 胴から股関節（x, z は左右・前後の符号を掛ける）
 KNEE = (0.0, -3.2, 0.0)    # 股関節から膝（膝から地面まで 5.7）
 TURRET = (0.0, 2.3, 8.8)
 BARREL = (0.0, 0.3, 2.1)
 POD = (3.9, 2.5, 4.0)
 GUN = (0.0, 2.0, -9.8)     # 後部砲塔（ゲームでは後ろ向きに回して置く）
-CORE = (0.0, -3.6, 0.0)
+CORE = (0.0, -5.0, 0.0)
+
+# 役割 → 色（yellow=錆びた赤の塗装、yellow2=灰色の塗装、tread=警告縞の黄、glow=炉心と灯りの橙）
+COL = dict(yellow=0x7e3a2c, yellow2=0x6c6a64, dark=0x2e2b28, steel=0x77736b, grey=0x55524d, rust=0x6a4630, rubber=0x231f1c,
+           black=0x100e0d, glow=0xffa040, chrome=0xa09a90, tread=0xc8a02a, drill=0x8a857c, lamp=0xffc070)
 
 
-def _clip(poly, x0, x1, y0, y1):
-    """多角形を長方形で切り抜く（Sutherland–Hodgman）。"""
-    def cut(pts, inside, inter):
-        out = []
-        for i in range(len(pts)):
-            a, b = pts[i - 1], pts[i]
-            ia, ib = inside(a), inside(b)
-            if ib:
-                if not ia:
-                    out.append(inter(a, b))
-                out.append(b)
-            elif ia:
-                out.append(inter(a, b))
-        return out
-
-    def ix(v):
-        return lambda a, b: (v, a[1] + (b[1] - a[1]) * (v - a[0]) / (b[0] - a[0]))
-
-    def iy(v):
-        return lambda a, b: (a[0] + (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1]), v)
-    pts = poly
-    for inside, inter in ((lambda p: p[0] >= x0, ix(x0)), (lambda p: p[0] <= x1, ix(x1)),
-                          (lambda p: p[1] >= y0, iy(y0)), (lambda p: p[1] <= y1, iy(y1))):
-        pts = cut(pts, inside, inter)
-        if not pts:
-            return []
-    return pts
+def px(g):
+    return V((g[0] / KPX, -g[2] / KPX, g[1] / KPX))
 
 
-def hazard(p, side, x, zc, yc, w, h, n, yellow, black):
-    """側面（x = side * x の面）に黄黒の斜め縞の板を貼る。"""
-    p.box((0.12, h + 0.16, w + 0.16), (side * (x + 0.04), yc, zc), mat=black, bevel=0.03, segs=1)
-    step = w / n
-    for i in range(-2, n + 2):
-        z0 = -w / 2 + i * step
-        band = [(z0, -h / 2), (z0 + step * 0.5, -h / 2), (z0 + step * 0.5 + h * 0.8, h / 2), (z0 + h * 0.8, h / 2)]
-        poly = _clip(band, -w / 2, w / 2, -h / 2, h / 2)
-        if len(poly) < 3:
-            continue
-        prof = [(zc + a, yc + b) for a, b in poly]
-        if side < 0:
-            prof = list(reversed(prof))
-        p.prism(prof, 0.05, axis='x', pos=(side * (x + 0.12), 0, 0), mat=yellow, bevel=0.0)
+BODY = px((0, BODY_Y, 0))
+
+
+def build_hull(K):
+    K.bone = 'borg_hull'
+    Z0, Z1 = 546, 742     # 胴の箱の下と上
+    # 胴は前後 5 区画。真ん中は低くまで垂れ、両端は下が広い台形（三面図の正面で外へ張り出す）
+    segs = [(-662, -440, 345, 500, 722, 'yellow', .93), (-440, -150, 330, 530, 738, 'yellow2', 1), (-150, 230, 338, 505, 748, 'yellow', 1),
+            (230, 440, 330, 530, 738, 'yellow2', 1), (440, 662, 345, 500, 722, 'yellow', .93)]
+    for y0, y1, w, za, zb, m, tp in segs:
+        K.box((0, (y0 + y1) / 2, (za + zb) / 2), (2 * w, y1 - y0 - 6, zb - za), m, bevel=5, taper=(tp, 1))
+        for e in (y0 + 3, y1 - 3):
+            q = [(-w, e, za + 4), (w, e, za + 4), (w * tp, e, zb - 4), (-w * tp, e, zb - 4)]
+            if (e < 0 and y0 == -662) or (e > 0 and y1 == 662):
+                K.rivets(q, (0, 1 if e > 0 else -1, 0), step=30, ins=7, r=2.6); K.seam(q, (0, 1 if e > 0 else -1, 0), .5, .04, .5, .96)
+        K.rivets([(-w * tp, y0 + 3, zb), (w * tp, y0 + 3, zb), (w * tp, y1 - 3, zb), (-w * tp, y1 - 3, zb)], UP, step=34, ins=8, r=2.6)
+        for s_ in (-1, 1):
+            K.rivets([(s_ * w, y0 + 6, za + 8), (s_ * w, y1 - 6, za + 8), (s_ * w * tp, y1 - 6, zb - 8), (s_ * w * tp, y0 + 6, zb - 8)], (s_, 0, 0), step=30, ins=7, r=2.6)
+        # 横の面の板・放熱口・留め金・小さな箱
+        for s_ in (-1, 1):
+            f = onface(K, (s_ * (w * (1 + tp) / 2 + 1), (y0 + y1) / 2, (za + zb) / 2 - 10), (s_, 0, 0))
+            f.box((0, 0, 3), (y1 - y0 - 50, 70, 7), 'yellow2' if m == 'yellow' else 'yellow', bevel=2)
+            f.box((-(y1 - y0) / 4, -(zb - za) / 2 + 30, 6), ((y1 - y0) / 3, 30, 14), 'dark', bevel=3)
+            f.latch(-(y1 - y0) / 2 + 40, 50, 10, 16); f.latch((y1 - y0) / 2 - 40, 50, 10, 16)
+            f.grille(50, 30, 4, 3, 4, 5, 'steel', (y1 - y0) / 4, -40, int(y0))
+            for z in (za + 20, zb - 20):
+                K.lathe([(0, 7), (3, 6), (5, 0)], (s_ * (w + 2), (y1 + y0) / 2 + 60, z), (s_, 0, 0), 'lamp', 10, 0)
+    # 前の中央の高い装甲（正面図で肩の間にそびえる）
+    boxd(K, (0, -560, 650), (270, 210, 230), 'yellow', bevel=6, step=26, seam=True)
+    boxd(K, (0, -600, 560), (200, 150, 60), 'dark', bevel=4, step=20)
+    # 中央の区画の横に張り出した装甲（側面図の真ん中の赤い板）
+    for s_ in (-1, 1):
+        boxd(K, (s_ * 350, 40, 640), (30, 330, 190), 'yellow', bevel=5, step=28, sides=('x', '-x', 'y', '-y', 'z'))
+    # 警告縞（側面の前・中・後ろ、正面の左右）
+    for s in (-1, 1):
+        for yc, L in ((-560, 150), (0, 200), (560, 150)):
+            stripes(onface(K, (s * (366 if yc == 0 else 342), yc, 660 if yc == 0 else 690), (s, 0, 0)), L, 40 if yc else 60, 5, mat='tread')
+        stripes(onface(K, (s * 250, -664, 640), FWD), 120, 46, 4, mat='tread')
+    # 胴の下の骨組み（黒）と配管、ピストン
+    boxd(K, (0, 0, 515), (430, 1180, 62), 'dark', bevel=6, step=40, sides=('x', '-x', 'y', '-y', '-z'))
+    for s in (-1, 1):
+        for y in (-380, -120, 120, 380):
+            piston(K, (s * 200, y, 500), (s * 300, y + 40, 548), 9)
+        hose(K, (s * 140, -520, 500), (s * 140, 520, 500), 40, 9)
+        hose(K, (s * 180, -300, 492), (s * 180, 300, 492), 30, 7, 'rubber', ('dark',))
+    # 上の甲板: 網、手すり、ハッチ、小さな箱
+    K.box((0, 0, Z1 + 8), (560, 1180, 8), 'dark', bevel=2)
+    for i in range(18):
+        K.box((-250 + i * 29.4, 120, Z1 + 13), (4, 520, 3), 'steel', bevel=.5, seg=1)
+    for s in (-1, 1):
+        rail(K, [(s * 300, -360, Z1 + 12), (s * 300, -360, Z1 + 46), (s * 300, 380, Z1 + 46), (s * 300, 380, Z1 + 12)])
+        for y in (-200, 0, 200):
+            K.cyl((s * 300, y, Z1 + 12), (s * 300, y, Z1 + 46), 2.4, 'steel', 6, bevel=0)
+        boxd(K, (s * 220, 300, Z1 + 30), (80, 110, 44), 'yellow2', bevel=4, step=20)
+        K.lathe([(0, 30), (6, 30), (8, 24), (8, 0)], (s * 220, 540, Z1 + 10), UP, 'dark', 20, 1.2)
+        K.box((s * 220, 540, Z1 + 20), (50, 8, 6), 'steel', bevel=1)
+    # 煙突 3 本（中心線に前後一列）
+    for y in (-45, 75, 172):
+        K.box((0, y, Z1 + 30), (90, 90, 50), 'dark', bevel=5)
+        prof = [(0, 38), (12, 38), (12, 33), (90, 33), (90, 37), (98, 37), (98, 33), (150, 33), (150, 38), (160, 38), (160, 28)]
+        K.lathe(prof, (0, y, Z1 + 30), UP, 'rust', 24, 1)
+        K.lathe([(0, 26), (2, 26)], (0, y, Z1 + 190), UP, 'black', 24, 0)
+        for z in (Z1 + 80, Z1 + 130):
+            for s in (-1, 1):
+                K.box((s * 36, y, z), (8, 14, 20), 'dark', bevel=1.5)
+    # 主砲の台（前）と後部砲塔の台
+    K.lathe([(0, 120), (16, 120), (20, 110)], (0, -449, Z1 + 2), UP, 'dark', 40, 2)
+    K.lathe([(0, 90), (14, 90), (18, 80)], (0, 500, Z1 + 2), UP, 'dark', 32, 2)
+    # 正面: 灯り、放熱口、装甲の板、牽引の鉤
+    f = onface(K, (0, -666, 640), FWD)
+    f.box((0, 0, 2), (220, 150, 8), 'yellow2', bevel=3)
+    f.grille(140, 60, 6, 4, 5, 6, 'steel', 0, 20)
+    for x in (-80, 80):
+        f.lathe([(0, 16), (6, 16), (8, 10)], (x, -40, 6), UP, 'dark', 16, .8)
+        f.lathe([(0, 10), (4, 9), (6, 0)], (x, -40, 12), UP, 'lamp', 14, 0)
+    for s in (-1, 1):
+        K.box((s * 120, -680, 520), (40, 40, 30), 'dark', bevel=4)
+    # 背面: 板と梯子、灯り
+    b = onface(K, (0, 664, 640), BK)
+    b.box((0, 0, 2), (300, 140, 8), 'yellow2', bevel=3)
+    b.grille(200, 70, 7, 5, 5, 6, 'steel', 0, 0)
+    for x in (-130, 130):
+        b.lathe([(0, 10), (4, 9), (6, 0)], (x, 50, 6), UP, 'lamp', 14, 0)
+    for z in range(560, 740, 24):
+        K.box((-260, 672, z), (40, 4, 4), 'steel', bevel=1, seg=1)
+
+
+def build_upper(K, s):
+    """股関節から膝まで。原点は股関節。左右で別の部品（外側に光る円盤）。"""
+    K.bone = 'borg_upper_L' if s > 0 else 'borg_upper_R'
+    K.flip = s < 0
+    # 股関節の円盤（外側に橙の輪）
+    K.lathe([(-60, 70), (60, 70), (64, 62)], (0, 0, 0), LT, 'dark', 36, 2)
+    K.lathe([(0, 58), (8, 56), (12, 40), (14, 0)], (64, 0, 0), LT, 'steel', 32, 1)
+    K.lathe([(-1, 50), (1, 50)], (78, 0, 0), LT, 'glow', 40, 0)
+    K.lathe([(0, 22), (6, 18), (8, 0)], (80, 0, 0), LT, 'lamp', 16, 0)
+    for i in range(12):
+        a = 2 * PI * i / 12
+        K.bolt((78, math.cos(a) * 62, math.sin(a) * 62), LT, 3, 'steel')
+    # 腿の装甲（前後と外の板、内は骨組み）
+    boxd(K, (0, 0, -45), (150, 196, 190), 'yellow', bevel=6, step=24, seam=True)
+    boxd(K, (8, 0, -40), (160, 150, 40), 'yellow2', bevel=4, step=24, sides=('x', 'y', '-y', 'z'))
+    stripes(onface(K, (81, 0, -110), LT), 110, 30, 4, mat='tread')
+    K.box((96, 0, -40), (26, 200, 230), 'yellow', rot=(0, -8, 0), bevel=5)
+    K.rivets([(110, -98, -150), (110, 98, -150), (110, 98, 70), (110, -98, 70)], LT, step=26, ins=8, r=3)
+    K.seam([(110, -98, -150), (110, 98, -150), (110, 98, 70), (110, -98, 70)], LT, .5, .05, .5, .95, 2)
+    for y in (-110, 110):
+        boxd(K, (20, y, -60), (120, 24, 160), 'yellow2', bevel=4, step=22, sides=('x', 'y', '-y'))
+    for y in (-60, 60):
+        piston(K, (40, y, -40), (40, y * .8, -150), 9)
+    K.box((0, 0, -150), (110, 120, 60), 'dark', bevel=5)
+    for z in (-130, -150, -170):
+        K.box((0, 0, z), (116, 126, 6), 'steel', bevel=1, seg=1)
+    K.lathe([(-60, 46), (60, 46)], (0, 0, -163), LT, 'dark', 28, 2)
+    K.flip = False
+
+
+def build_lower(K):
+    """膝から足まで。原点は膝。地面は Z = -296。"""
+    K.bone = 'borg_lower'
+    g = -291
+    # 膝の筒、脛の機械（ピストンとシリンダーの束）
+    K.lathe([(-70, 40), (70, 40)], (0, 0, 0), LT, 'steel', 28, 2)
+    K.box((0, 0, -50), (120, 120, 70), 'dark', bevel=6)
+    for x in (-50, -18, 18, 50):
+        K.cyl((x, -40, -20), (x, -40, -110), 10, 'chrome' if abs(x) < 30 else 'steel', 12, bevel=1)
+        K.cyl((x, 40, -20), (x, 40, -110), 10, 'steel', 12, bevel=1)
+    for s in (-1, 1):
+        piston(K, (s * 64, 0, -10), (s * 70, 0, -110), 12)
+        hose(K, (s * 40, -60, -30), (s * 50, -70, -100), 10, 6)
+    boxd(K, (0, 0, -100), (150, 150, 30), 'yellow2', bevel=4, step=24)
+    for n_, c_, sz in ((FWD, (0, -78, -50), (110, 20, 100)), (BK, (0, 78, -50), (110, 20, 100)), (LT, (78, 0, -40), (20, 120, 120)), (RT, (-78, 0, -40), (20, 120, 120))):
+        boxd(K, c_, sz, 'yellow', bevel=4, step=20, sides=('x', '-x', 'y', '-y', 'z'))
+    # 足（台形）: 下が広い。面ごとに板とボルト、下は泥で汚れる
+    T, B = (78, 92), (140, 176)
+    pts = [V((sx * T[0], sy * T[1], -112)) for sx in (-1, 1) for sy in (-1, 1)] + [V((sx * B[0], sy * B[1], g + 20)) for sx in (-1, 1) for sy in (-1, 1)]
+    K.hull(pts, 'yellow', 4)
+    K.box((0, 0, g + 10), (290, 360, 20), 'dark', bevel=3)
+    for n, (u, w0, w1) in {'x': ((1, 0, 0), T[1], B[1]), '-x': ((-1, 0, 0), T[1], B[1]), 'y': ((0, 1, 0), T[0], B[0]), '-y': ((0, -1, 0), T[0], B[0])}.items():
+        u = V(u); side = V((-u.y, u.x, 0))
+        tc = V((u.x * T[0], u.y * T[1], -112)); bc = V((u.x * B[0], u.y * B[1], g + 20))
+        q = [bc - side * w1, bc + side * w1, tc + side * w0, tc - side * w0]
+        K.rivets(q, u, step=24, ins=8, r=3)
+        K.seam(q, u, .5, .05, .5, .95, 2)
+        K.seam(q, u, .05, .5, .95, .5, 2)
+        f = K.at(K.basis(q, u))
+        f.box((0, 10, 2), (w0 * 1.2, 50, 6), 'yellow2', bevel=2)
+        f.latch(-w0 * .4, 40, 10, 16)
+
+
+def build_turret(K):
+    K.bone = 'borg_turret'   # 原点は砲塔の回転の中心
+    boxd(K, (0, -10, 20), (190, 190, 80), 'yellow', bevel=6, step=22, seam=True)
+    K.hull([V(p) for p in ((-95, -100, -20), (95, -100, -20), (-80, -130, 20), (80, -130, 20), (-95, -100, 56), (95, -100, 56))], 'yellow', 4)
+    boxd(K, (0, 20, 70), (130, 120, 26), 'yellow2', bevel=4, step=20)
+    K.lathe([(0, 22), (10, 22), (12, 16)], (40, 30, 83), UP, 'dark', 16, 1)
+    K.box((-40, 40, 90), (20, 30, 20), 'dark', bevel=2)
+    K.box((-40, 26, 92), (14, 3, 8), 'lamp', bevel=.5, seg=1)
+    for s in (-1, 1):
+        f = onface(K, (s * 96, -10, 20), (s, 0, 0)); f.grille(60, 30, 4, 3, 4, 5, 'steel', 0, 0); f.handle(0, -26, 30)
+    stripes(onface(K, (0, 86, 20), BK), 120, 26, 4, mat='tread')
+
+
+def build_barrel(K):
+    K.bone = 'borg_barrel'   # 原点は砲身の付け根。前が -Y
+    boxd(K, (0, 10, 0), (110, 60, 70), 'dark', bevel=5, step=18)
+    for x in (-25, 25):
+        K.lathe([(0, 18), (40, 18), (44, 14), (160, 12), (160, 16), (190, 16), (190, 12), (210, 12), (214, 16), (236, 16), (240, 10)], (x, -20, 0), FWD, 'steel', 18, 1)
+        K.lathe([(0, 8), (4, 8)], (x, -258, 0), FWD, 'black', 14, 0)
+        for d in (60, 100):
+            K.lathe([(-4, 20), (4, 20)], (x, -20 - d, 0), FWD, 'dark', 18, .8)
+
+
+def build_pod(K):
+    K.bone = 'borg_pod'      # 原点は箱の中心。9 本の筒が前を向く
+    boxd(K, (0, 0, 0), (104, 104, 98), 'yellow2', bevel=5, step=20)
+    K.box((0, -54, 0), (96, 6, 90), 'dark', bevel=2)
+    for ix in (-1, 0, 1):
+        for iz in (-1, 0, 1):
+            c = V((ix * 30, -56, iz * 28))
+            K.lathe([(0, 12), (8, 12), (10, 9), (10, 0)], c, FWD, 'steel', 14, .6)
+            K.lathe([(0, 8), (2, 8)], c + V((0, -9, 0)), FWD, 'black', 12, 0)
+            K.lathe([(0, 4), (3, 3), (4, 0)], c + V((0, -4, 0)), FWD, 'glow', 10, 0)
+    for s in (-1, 1):
+        K.box((s * 56, 0, 0), (8, 90, 80), 'dark', bevel=2)
+        rail(K, [(s * 40, 40, 50), (s * 40, 40, 62), (s * 40, -40, 62), (s * 40, -40, 50)], 2.2)
+    K.box((0, 20, -60), (60, 60, 24), 'dark', bevel=3)
+
+
+def build_gun_base(K):
+    K.bone = 'borg_gun_base'   # 原点は後部砲塔の回転の中心。この部品の前（-Y）がゲームでは機体の後ろを向く
+    boxd(K, (0, 0, 10), (120, 150, 60), 'yellow', bevel=5, step=20, seam=True)
+    K.hull([V(p) for p in ((-60, -75, -20), (60, -75, -20), (-50, -95, 20), (50, -95, 20), (-60, -75, 40), (60, -75, 40))], 'yellow', 3)
+    K.box((0, 30, 50), (70, 60, 18), 'yellow2', bevel=3)
+    K.lathe([(0, 10), (6, 10), (8, 6)], (25, 40, 59), UP, 'dark', 12, .6)
+    stripes(onface(K, (61, 0, 10), LT), 100, 20, 4, mat='tread')
+    stripes(onface(K, (-61, 0, 10), RT), 100, 20, 4, mat='tread')
+
+
+def build_gun_barrels(K):
+    K.bone = 'borg_gun_barrels'   # 原点は回る砲身の付け根。前（-Y）へ 184 画素
+    K.lathe([(0, 26), (20, 26), (24, 20)], (0, 0, 0), FWD, 'dark', 20, 1)
+    for i in range(6):
+        a = 2 * PI * i / 6
+        o = V((math.cos(a) * 14, 0, math.sin(a) * 14))
+        K.cyl(o, o + V((0, -184, 0)), 5, 'steel', 10, bevel=.5)
+    for d in (60, 140, 176):
+        K.lathe([(-4, 24), (4, 24)], (0, -d, 0), FWD, 'dark', 20, .8)
+
+
+def build_core(K):
+    K.bone = 'borg_core'   # 原点は炉心の中心。檻と光る球
+    K.lathe([(-62, 0), (-58, 22), (-44, 44), (-22, 58), (0, 62), (22, 58), (44, 44), (58, 22), (62, 0)], (0, 0, 0), UP, 'glow', 32, 0)
+    for i in range(12):
+        a = 2 * PI * i / 12
+        pts = [V((math.cos(a) * 110 * math.sin(t), math.sin(a) * 110 * math.sin(t), 110 * math.cos(t) * .8)) for t in [k * PI / 8 for k in range(1, 8)]]
+        K.tube(pts, 4, 'dark', 8, 3)
+    for z in (-50, 0, 50):
+        r = math.sqrt(max(110 ** 2 - (z / .8) ** 2, 10))
+        K.lathe([(-4, r + 2), (4, r + 2)], (0, 0, z), UP, 'steel', 32, .6, cap=False)
+    K.lathe([(0, 70), (20, 70), (28, 40), (34, 0)], (0, 0, 86), UP, 'dark', 24, 2)
+    K.lathe([(0, 20), (10, 14), (30, 4), (40, 0)], (0, 0, -90), DN, 'dark', 16, 1)
 
 
 def build():
-    rust = material('bg_rust', 0x7e4234, metal=0.35, rough=0.7)
-    steel = material('bg_steel', 0x85827a, metal=0.55, rough=0.55)
-    grey = material('bg_grey', 0x5e5c56, metal=0.55, rough=0.6)
-    dark = material('bg_dark', 0x34332f, metal=0.65, rough=0.55)
-    frame = material('bg_frame', 0x55534c, metal=0.85, rough=0.4)
-    black = material('bg_black', 0x1c1c1a, metal=0.6, rough=0.6)
-    yellow = material('bg_yellow', 0xc89a2a, metal=0.2, rough=0.6)
-    lamp = material('bg_lamp', 0xffa040, metal=0, rough=0.3, emit=0xff9030, strength=5)
-    core = material('bg_core', 0xff6a20, metal=0, rough=0.3, emit=0xff5a10, strength=8)
-
-    # ================= 胴体 =================
-    p = Piece('borg_hull')
-    # 中心の長い箱（前後の端を面取り）
-    prof = [(-12.2, -2.6), (12.2, -2.6), (13.0, -1.5), (13.0, 0.5), (12.2, 1.2), (-12.2, 1.2), (-13.0, 0.5), (-13.0, -1.5)]
-    p.prism(prof, 9.2, axis='x', mat=grey, bevel=0.2)
-    # 甲板
-    p.box((8.4, 0.3, 23.5), (0, 1.32, 0), mat=steel, bevel=0.06, panel=0.06)
-    for z in (-11.4, -6.2, 6.2, 11.4):
-        p.box((8.0, 0.12, 0.2), (0, 1.5, z), mat=dark, bevel=0.02, segs=1)
-    # 腹の下の機械（暗い骨組みと配管）
-    p.box((7.0, 0.9, 21.0), (0, -3.0, 0), mat=dark, bevel=0.1)
+    MT = kmats('bg_', COL, {'glow': (0xffa040, 6), 'lamp': (0xffc070, 4)})
+    K = Kit()
+    build_hull(K)
     for s in (-1, 1):
-        p.tube([(s * 3.0, -3.3, 10), (s * 3.2, -3.5, 4), (s * 3.2, -3.5, -4), (s * 3.0, -3.3, -10)], 0.22, frame, segs=8)
-        p.tube([(s * 2.2, -3.4, 9), (s * 2.4, -3.6, 3), (s * 2.4, -3.6, -3), (s * 2.2, -3.4, -9)], 0.16, black, segs=8)
-    # 前の顔: 中央の赤い装甲板と小さな灯り
-    p.box((4.9, 3.6, 0.9), (0, -0.8, 13.2), mat=rust, bevel=0.15, panel=0.07)
-    p.box((4.4, 0.5, 0.6), (0, 1.2, 13.0), (0.4, 0, 0), steel, bevel=0.08)
-    for x in (-1.6, -0.55, 0.55, 1.6):
-        p.box((0.5, 0.14, 0.1), (x, -2.4, 13.68), mat=lamp, bevel=0.0)
-    p.bolts([(x, y, 13.66) for x in (-2.1, 2.1) for y in (-2.4, 0.7)], (0, 0, 1), 0.12, frame)
-    p.box((4.6, 3.2, 0.8), (0, -0.9, -13.15), mat=rust, bevel=0.15, panel=0.07)
-    p.vents((0, -0.6, -13.6), (3.0, 1.6), 8, axis='x', normal=(0, 0, -1), mat=black, frame=dark)
-
-    # 両脇の装甲（前から順に）。中央の赤い塊が一番大きい
-    blocks = [(12.4, 6.4, grey, True), (6.2, 3.0, steel, False), (2.0, -4.6, rust, True), (-4.8, -7.6, steel, False), (-7.8, -12.4, grey, True)]
-    for s in (-1, 1):
-        for z1, z0, m, stripe in blocks:
-            zc, L = (z1 + z0) / 2, z1 - z0
-            big = m is rust
-            wx = 2.5 if big else 2.1
-            yb, yt = (-2.7, 1.5) if big else (-2.6, 0.7)
-            p.box((wx, yt - yb, L - 0.15), (s * (4.6 + wx / 2), (yb + yt) / 2, zc), mat=m, bevel=0.18, panel=0.07, taper=None)
-            # 上の面取り（斜めの板）
-            p.box((wx * 0.7, 0.5, L - 0.4), (s * (4.6 + wx * 0.4), yt + 0.15, zc), (0, 0, -s * 0.35), m, bevel=0.1)
-            p.bolts([(s * (4.6 + wx + 0.02), y, z) for y in (yb + 0.4, yt - 0.4) for z in (z0 + 0.5, z1 - 0.5)], (s, 0, 0), 0.13, frame)
-            if stripe:
-                hazard(p, s, 4.6 + wx, zc, -0.6 if big else -0.9, min(L - 1.2, 5.0), 1.3 if big else 1.0, 6, yellow, black)
-            if big:
-                p.vents((s * (4.6 + wx + 0.05), 0.9, zc), (3.6, 0.5), 10, axis='x', normal=(s, 0, 0), mat=black, frame=dark)
-            else:
-                p.box((0.15, 1.6, L - 1.0), (s * (4.6 + wx + 0.05), -1.0, zc), mat=dark, bevel=0.04, panel=0.05)
-        # 脚の付け根の覆い
-        for zz in (-8.8, 8.8):
-            p.box((3.8, 1.6, 4.4), (s * 4.5, -3.2, zz), mat=dark, bevel=0.15)
-            p.box((4.2, 0.4, 4.8), (s * 4.5, -2.5, zz), mat=frame, bevel=0.08)
-        # 手すりと配管
-        p.tube([(s * 4.1, 1.5, 12.0), (s * 4.1, 2.1, 11.5), (s * 4.1, 2.1, 6.4), (s * 4.1, 1.5, 6.0)], 0.07, frame, segs=6)
-        p.tube([(s * 4.1, 1.5, -6.0), (s * 4.1, 2.1, -6.4), (s * 4.1, 2.1, -11.5), (s * 4.1, 1.5, -12.0)], 0.07, frame, segs=6)
-
-    # 煙突 3 本（中心線に前後一列）
-    for z in (0.86, -1.24, -3.3):
-        p.box((1.8, 2.4, 1.8), (0, 2.5, z), mat=steel, bevel=0.1, panel=0.05, taper=(0.9, 0.9))
-        p.box((1.9, 0.3, 1.9), (0, 1.5, z), mat=dark, bevel=0.06)
-        p.cyl(0.62, 0.66, 1.5, (0, 4.3, z), mat=grey, segs=20, bevel=0.05)
-        p.cyl(0.75, 0.75, 0.3, (0, 5.0, z), mat=dark, segs=20, bevel=0.05)
-        p.cyl(0.5, 0.5, 0.32, (0, 5.05, z), mat=black, segs=20, bevel=0.0)
-        for y in (3.2, 3.9):
-            p.cyl(0.7, 0.7, 0.1, (0, y, z), mat=dark, segs=20, bevel=0.0)
-    p.tube([(0.8, 1.6, 2.0), (0.9, 2.4, 0.86), (0.9, 2.4, -3.3), (0.8, 1.6, -4.4)], 0.12, frame, segs=6)
-    p.tube([(-0.8, 1.6, 2.0), (-0.9, 2.4, 0.86), (-0.9, 2.4, -3.3), (-0.8, 1.6, -4.4)], 0.12, frame, segs=6)
-    # 甲板の小物
-    for x, z in ((2.6, -6.5), (-2.6, -6.5), (2.8, 1.0), (-2.8, 1.0)):
-        p.box((1.4, 0.7, 1.6), (x, 1.75, z), mat=steel, bevel=0.08)
-    p.cyl(1.9, 2.1, 0.5, (0, 1.6, 8.8), mat=dark, segs=24)
-    p.cyl(1.3, 1.4, 0.4, (0, 1.6, -9.8), mat=dark, segs=20)
-    p.finish()
-
-    # ================= 脚 =================
-    # 股関節（左右で光る円盤の向きが違う）
-    for name, s in (('borg_upper_L', 1), ('borg_upper_R', -1)):
-        p = Piece(name)
-        # 股の大きな関節（外側に光る輪）
-        p.cyl(1.3, 1.3, 1.0, (s * 1.6, 0, 0), (0, 0, PI / 2), dark, segs=24, bevel=0.08)
-        p.torus(0.95, 0.13, (s * 2.12, 0, 0), (0, 0, PI / 2), lamp, segs=28, rsegs=6)
-        p.cyl(0.8, 0.8, 0.2, (s * 2.1, 0, 0), (0, 0, PI / 2), black, segs=24, bevel=0.0)
-        p.cyl(0.5, 0.5, 0.3, (s * 2.2, 0, 0), (0, 0, PI / 2), frame, segs=16, bevel=0.03)
-        p.cyl(0.18, 0.18, 0.34, (s * 2.25, 0, 0), (0, 0, PI / 2), lamp, segs=10, bevel=0.0)
-        p.torus(1.2, 0.12, (s * 2.1, 0, 0), (0, 0, PI / 2), frame, segs=24, rsegs=6)
-        p.cyl(0.9, 0.9, 3.0, (0, 0, 0), (0, 0, PI / 2), frame, segs=18)
-        # 腿の装甲（赤と灰の板を重ねた塊）
-        p.box((4.4, 3.0, 4.2), (0, -1.8, 0), mat=rust, bevel=0.16, panel=0.07)
-        p.box((4.0, 1.3, 4.5), (0, -2.6, 0), mat=steel, bevel=0.12, panel=0.06)
-        p.box((0.4, 2.6, 3.0), (s * 2.3, -1.7, 0.2), mat=rust, bevel=0.1, panel=0.05)
-        p.box((0.9, 2.2, 0.4), (0, -1.6, 2.15), mat=steel, bevel=0.06)
-        p.box((0.35, 1.6, 0.1), (0, -1.6, 2.38), mat=lamp, bevel=0.0)
-        p.bolts([(x, y, 2.12) for x in (-1.8, 1.8) for y in (-0.6, -3.0)], (0, 0, 1), 0.12, frame)
-        p.finish()
-
-    # 膝から下（左右共通）。膝のかたまり、ピストンの柱、ピラミッドの足
-    p = Piece('borg_lower')
-    p.box((4.2, 1.5, 4.0), (0, -0.1, 0), mat=steel, bevel=0.14, panel=0.06)
-    for x in (-1.3, 0.0, 1.3):
-        p.cyl(0.38, 0.38, 0.5, (x, -0.1, 2.05), (PI / 2, 0, 0), frame, segs=12)
-    p.box((2.8, 1.6, 2.8), (0, -1.4, 0), mat=dark, bevel=0.12)
-    for x, z in ((-1.4, 1.2), (1.4, 1.2), (-1.4, -1.2), (1.4, -1.2), (0.0, 1.5), (0.0, -1.5), (-1.6, 0.0), (1.6, 0.0)):
-        p.cyl(0.22, 0.22, 1.8, (x, -1.4, z), mat=frame, segs=10, bevel=0.0)
-        p.cyl(0.32, 0.32, 0.5, (x, -0.95, z), mat=black, segs=10, bevel=0.03)
-    for s in (-1, 1):
-        p.cyl(0.6, 0.6, 0.35, (s * 1.65, -1.6, 0.0), (0, 0, PI / 2), frame, segs=16)
-    # 足（ピラミッド形の台）
-    p.box((6.4, 3.3, 7.4), (0, -3.75, 0), mat=rust, bevel=0.15, taper=(0.62, 0.6))
-    p.box((6.6, 0.6, 7.6), (0, -5.4, 0), mat=grey, bevel=0.12, panel=0.07)
-    p.box((4.2, 0.5, 4.6), (0, -2.05, 0), mat=steel, bevel=0.1)
-    for s in (-1, 1):
-        p.box((0.2, 2.6, 4.2), (s * 2.6, -3.7, 0), (0, 0, s * 0.3), steel, bevel=0.05, panel=0.04)
-        p.box((4.2, 2.6, 0.2), (0, -3.7, s * 3.05), (-s * 0.3, 0, 0), grey, bevel=0.05, panel=0.04)
-    p.finish()
-
-    # ================= 主砲（前の連装砲） =================
-    p = Piece('borg_turret')
-    p.cyl(1.8, 1.9, 0.5, (0, -0.65, 0), mat=frame, segs=24)
-    p.box((3.6, 1.6, 4.3), (0, 0.2, 0), mat=rust, bevel=0.18, panel=0.07, taper=(0.9, 0.92))
-    p.box((3.2, 0.3, 3.6), (0, 1.1, -0.2), mat=steel, bevel=0.06)
-    p.box((1.2, 0.6, 1.2), (0.9, 1.4, -0.9), mat=steel, bevel=0.08)
-    p.box((0.6, 0.35, 0.6), (-1.1, 1.3, -1.2), mat=dark, bevel=0.05)
-    for s in (-1, 1):
-        p.box((0.2, 1.1, 3.6), (s * 1.75, 0.15, 0), mat=steel, bevel=0.04, panel=0.04)
-        p.box((0.25, 0.14, 0.12), (s * 1.0, 0.75, 2.17), mat=lamp, bevel=0.0)
-    p.bolts([(x, 0.95, 2.1) for x in (-1.4, -0.7, 0.7, 1.4)], (0, 0, 1), 0.1, frame)
-    p.finish()
-
-    p = Piece('borg_barrel')
-    p.box((2.4, 1.3, 0.9), (0, 0, 0.2), mat=dark, bevel=0.12)
-    for x in (-0.5, 0.5):
-        p.cyl(0.36, 0.4, 1.6, (x, 0, 1.4), (PI / 2, 0, 0), grey, segs=16)
-        p.cyl(0.26, 0.28, 2.6, (x, 0, 3.4), (PI / 2, 0, 0), steel, segs=16)
-        p.cyl(0.36, 0.36, 0.6, (x, 0, 4.7), (PI / 2, 0, 0), dark, segs=16, bevel=0.05)
-        p.cyl(0.17, 0.17, 0.62, (x, 0, 4.72), (PI / 2, 0, 0), black, segs=12, bevel=0.0)
-    p.finish()
-
-    # ================= ミサイル箱（主砲の後ろの左右、発射口は前） =================
-    p = Piece('borg_pod')
-    p.cyl(0.4, 0.5, 1.2, (0, -1.3, 0), mat=frame, segs=12)
-    p.box((2.1, 0.4, 2.2), (0, -0.85, 0), mat=dark, bevel=0.08)
-    p.box((2.0, 1.8, 2.1), (0, 0.2, 0), mat=steel, bevel=0.14, panel=0.06)
-    p.box((2.1, 0.25, 2.2), (0, 1.15, 0), mat=rust, bevel=0.06)
-    for i in range(3):
-        for j in range(2):
-            x, y = -0.6 + i * 0.6, -0.15 + j * 0.62
-            p.cyl(0.24, 0.24, 0.2, (x, y, 1.05), (PI / 2, 0, 0), dark, segs=14, bevel=0.03)
-            p.cyl(0.16, 0.16, 0.22, (x, y, 1.07), (PI / 2, 0, 0), black, segs=12, bevel=0.0)
-            p.cyl(0.08, 0.08, 0.05, (x, y, 1.0), (PI / 2, 0, 0), lamp, segs=8, bevel=0.0)
-    p.bolts([(x, y, 1.08) for x in (-0.92, 0.92) for y in (-0.6, 1.0)], (0, 0, 1), 0.07, frame)
-    p.finish()
-
-    # ================= 後部砲塔（1 門。+z が砲口の向き） =================
-    p = Piece('borg_gun_base')
-    p.cyl(1.2, 1.3, 0.4, (0, -0.5, 0), mat=frame, segs=20)
-    p.box((2.4, 1.1, 2.8), (0, 0.15, 0), mat=steel, bevel=0.14, panel=0.05, taper=(0.85, 0.85))
-    p.box((1.2, 0.5, 1.0), (0.5, 0.9, -0.6), mat=grey, bevel=0.08)
-    p.box((0.9, 0.8, 0.8), (0, 0.15, 1.4), mat=dark, bevel=0.08)
-    p.box((0.22, 0.12, 0.1), (-0.8, 0.5, 1.42), mat=lamp, bevel=0.0)
-    p.finish()
-
-    p = Piece('borg_gun_barrels')
-    p.cyl(0.22, 0.24, 3.3, (0, 0, 1.6), (PI / 2, 0, 0), steel, segs=14)
-    p.cyl(0.3, 0.3, 0.45, (0, 0, 3.3), (PI / 2, 0, 0), dark, segs=14, bevel=0.04)
-    p.cyl(0.13, 0.13, 0.47, (0, 0, 3.32), (PI / 2, 0, 0), black, segs=10, bevel=0.0)
-    p.finish()
-
-    # ================= 腹の下の炉心（檻に入った光る球） =================
-    p = Piece('borg_core')
-    p.sphere(2.1, (0, -0.6, 0), core, segs=24, rings=12)
-    p.cyl(3.3, 3.3, 0.5, (0, 0.35, 0), mat=dark, segs=32, bevel=0.08)
-    p.cyl(3.0, 3.0, 0.4, (0, 0.0, 0), mat=frame, segs=32, bevel=0.05)
-    R = 3.05
-    # 横の輪（下へ行くほど小さく）
-    for k, a in enumerate((0.25, 0.6, 0.95, 1.25)):
-        y = -R * math.sin(a)
-        r = R * math.cos(a)
-        p.torus(r, 0.13 if k != 1 else 0.2, (0, y, 0), mat=frame if k != 1 else dark, segs=36, rsegs=6)
-    # 縦の骨（半円の弧を 10 本）
-    for i in range(10):
-        ang = i * PI / 5
-        pts = []
-        for j in range(9):
-            a = j / 8 * (PI / 2 - 0.12)
-            pts.append((math.sin(ang) * R * math.cos(a), -R * math.sin(a), math.cos(ang) * R * math.cos(a)))
-        p.tube(pts, 0.11 if i % 2 else 0.16, frame if i % 2 else dark, segs=6)
-    # 前後の帯と、下の突起
-    p.box((6.2, 0.5, 0.5), (0, -1.2, 0), mat=dark, bevel=0.08)
-    p.box((0.5, 0.5, 6.2), (0, -1.2, 0), mat=dark, bevel=0.08)
-    p.cyl(0.05, 0.4, 1.1, (0, -3.4, 0), mat=frame, segs=12)
-    p.cyl(0.55, 0.55, 0.3, (0, -2.95, 0), mat=dark, segs=16)
-    p.finish()
+        build_upper(K, s)
+    build_lower(K); build_turret(K); build_barrel(K); build_pod(K); build_gun_base(K); build_gun_barrels(K); build_core(K)
+    # 三面図の脚は太い。腿と脛を横と前後に太らせる（足の台は広がりすぎないよう脛は控えめ）
+    import bmesh as _bm
+    for n_, sc in (('borg_upper_L', (1.25, 1.15, 1)), ('borg_upper_R', (1.25, 1.15, 1)), ('borg_lower', (1.18, 1.06, 1))):
+        _bm.ops.scale(K.b[n_], vec=sc, verts=K.b[n_].verts)
+    finalize(K, MT, KPX, {'borg_hull': BODY}, 'bg_')
 
 
 def layout():

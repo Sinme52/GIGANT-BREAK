@@ -10,7 +10,7 @@ from mathutils.bvhtree import BVHTree
 SWZ = .012   # 色見本 1 個の大きさ（UV の下の帯に並べる）
 
 
-def planar(obs, SC, black=('dr_black',), ang=52):
+def planar(obs, SC, black=None, ang=52):
     t0 = time.time(); CT = math.cos(math.radians(ang)); tot = sw = 0; isl = 0; ar = 0
     _v, _p = [], []
     for o in obs:
@@ -41,7 +41,7 @@ def planar(obs, SC, black=('dr_black',), ang=52):
         L = b.loops.layers.uv.get('atlas') or b.loops.layers.uv.new('atlas')
         S = b.faces.layers.int.get('sw') or b.faces.layers.int.new('sw')
         mname = [m.name if m else '' for m in o.data.materials]
-        isblack = [mname[f.material_index] in black for f in b.faces]
+        isblack = [(mname[f.material_index] in black) if black else mname[f.material_index].endswith('_black') for f in b.faces]
         N = len(b.faces); comp = [-1] * N; small = []
         for f in b.faces:
             if comp[f.index] >= 0:

@@ -72,7 +72,7 @@ export class Borg extends Boss {
       { s: -1, z: -1, label: '右後脚' }, { s: 1, z: -1, label: '左後脚' },
     ];
     legDefs.forEach((d, i) => {
-      const hip = group(body, d.s * 2.6, -4.1, d.z * 9.4);
+      const hip = group(body, d.s * 4.4, -4.1, d.z * 9.4);
       const knee = group(hip, 0, -3.2, 0);
       const meshes = [attach(hip, d.s > 0 ? 'borg_upper_L' : 'borg_upper_R'), attach(knee, 'borg_lower')];
       const part = this.addPart({
@@ -124,17 +124,17 @@ export class Borg extends Boss {
     });
 
     // 腹の下の炉心（檻に入った光る球）
-    const coreG = this.coreG = group(body, 0, -3.6, 0);
+    const coreG = this.coreG = group(body, 0, -5.0, 0);
     const corePiece = attach(coreG, 'borg_core');
     this.coreGlow = findMesh(corePiece, (m) => m.material.name === 'bg_core') || findMesh(corePiece, (m) => m.material.emissive.getHex() !== 0);
     this.coreGlowBase = this.coreGlow.material.emissiveIntensity;
     this.hatches = [];
     this.addPart({
       name: 'core', label: '炉心', isCore: true, meshes: [corePiece], hp: 1, breakable: false, listed: false,
-      colliders: [{ obj: coreG, off: new THREE.Vector3(0, -0.8, 0), r: 3.0 }],
+      colliders: [{ obj: coreG, off: new THREE.Vector3(0, 0, 0), r: 2.6 }],
     });
     // 取りつく位置: 炉心の前（倒れたとき、自機の足が地面に着く高さ）
-    this.coreAnchor = group(coreG, 0, -1.2, 4.0);
+    this.coreAnchor = group(coreG, 0, -0.4, 2.6);
   }
 
   // 胴の高さに合わせて脚を外へ開き、足を地面に着ける（腿 3.2、膝から地面 5.7）

@@ -115,11 +115,11 @@ export class Vesper extends Boss {
     this.flames = [];
     const thrMeshes = [];
     for (const s of [-1, 1]) {
-      const tg = group(chest, s * 1.7, 2.0, -1.4, -0.2, 0, -s * 0.32);
+      const tg = group(chest, s * 1.3, 1.8, -1.3, -0.2, 0, -s * 0.57);
       thrMeshes.push(attach(tg, 'ves_thruster'));
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.5, 4, 10), glow(0x70d8ff, 0.85));
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.4, 3.4, 10), glow(0x70d8ff, 0.85));
       f.rotation.x = Math.PI;
-      f.position.y = -4.9;
+      f.position.y = -2.6;
       tg.add(f);
       this.flames.push(f);
     }
@@ -130,7 +130,7 @@ export class Vesper extends Boss {
       const meshes = [attach(sh, s > 0 ? 'ves_upperarm_L' : 'ves_upperarm_R')];
       const el = group(sh, 0, -3.2, 0);
       meshes.push(attach(el, 'ves_forearm'));
-      const hand = group(el, 0, -2.8, 0);
+      const hand = group(el, 0, -2.3, 0);
       meshes.push(attach(hand, 'ves_hand'));
       return { sh, el, hand, meshes };
     };
@@ -153,7 +153,7 @@ export class Vesper extends Boss {
     });
     this.thrusters = this.addPart({
       name: 'thrusters', label: '背中の推進翼', meshes: thrMeshes, hp: 220, armor: 1, breakStagger: 35, coreShare: 0.1,
-      colliders: [-1, 1].flatMap((s) => [{ obj: chest, off: new THREE.Vector3(s * 2.0, 2.4, -1.7), r: 1.4 }, { obj: chest, off: new THREE.Vector3(s * 2.6, 4.6, -2.0), r: 1.3 }]),
+      colliders: [-1, 1].flatMap((s) => [{ obj: chest, off: new THREE.Vector3(s * 1.9, 2.8, -1.5), r: 1.3 }, { obj: chest, off: new THREE.Vector3(s * 2.9, 4.4, -1.6), r: 1.3 }, { obj: chest, off: new THREE.Vector3(s * 3.7, 5.6, -1.7), r: 1.1 }]),
       onBreak: () => { for (const f of this.flames) f.visible = false; this.radio('thrusterBroken', true); },
     });
     this.blade = this.addPart({
