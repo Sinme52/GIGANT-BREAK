@@ -11,3 +11,10 @@
 6. `hm_export.py -- <name> <作業> <作業>/tex/full2.png <手組みの glb>`: 部品に戻して models/<name>.glb
 
 材質名は <name>_hm（src/models.js が見分ける）。左右の部品は <部品>~<番号> と extras.gpos で、pickVariants() が選ぶ。
+
+## 07号機と同じ密度で（ドレッジで使った手順）
+形は `blender/kit.py`（07号機 手作り版の道具）で三面図の画素を単位に組む（`blender/dredge.py`）。塗りは次の通り。
+1. `UV=planar hm_geo.py ...`: 07 と同じ UV（hm_uv.py）。向きの近い面を平らな島にし、小さい金具・見えない面・黒は色見本の帯へ
+2. `hm_bake.py -- <作業> 4096 pos,nrm,glow,id,ao,edge`: 材質・遮蔽・角も焼く
+3. `python3 hm_tex.py <作業> <name>`: 色むら・雨だれ・奥の汚れ・砂・角の剥げ・塗装の欠け・錆を計算で塗り、maps/base.png にする
+4. 以下は上の 3〜6 と同じ（書き出しは 4096）。描き込みが余計な文字（03 など）を足したら、その向きの絵だけ edit で消して写し直す

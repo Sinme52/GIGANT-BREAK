@@ -17,6 +17,11 @@ def is_glow(m):
     c = b.inputs['Emission Color'].default_value; s = b.inputs['Emission Strength'].default_value
     return s > 0 and max(c[:3]) > 0.05 or bool(b.inputs['Emission Color'].links) and s > 0
 MATS = {m for o in obs for m in o.data.materials if m}
+MNAMES = sorted(m.name for m in MATS)
+# 遮蔽（AO）と角（edge）の距離: 三面図の画素で 52 と 3.7（07号機と同じ）。1 画素の大きさは PXU（既定はドレッジ）
+PXU = float(os.environ.get('PXU', '0.02312')); AO_D = 52 * PXU; EDGE_R = 3.7 * PXU; AO_N = int(os.environ.get('AO_N', '12'))
+import json
+json.dump(MNAMES, open(os.path.join(WORK, 'maps', 'mats.json'), 'w'))
 GLOW = {m.name for m in MATS if is_glow(m)}
 print('glow materials', sorted(GLOW))
 def target(kind):
@@ -28,6 +33,14 @@ def target(kind):
             e = nt.nodes.new('ShaderNodeEmission'); g = nt.nodes.new('ShaderNodeNewGeometry')
             if kind == 'pos': nt.links.new(g.outputs['Position'], e.inputs[0])
             elif kind == 'nrm': nt.links.new(g.outputs['Normal'], e.inputs[0])
+            elif kind == 'id': v = (MNAMES.index(m.name) + 1) / 64; e.inputs[0].default_value = (v, v, v, 1)
+            elif kind == 'ao':
+                ao = nt.nodes.new('ShaderNodeAmbientOcclusion'); ao.samples = AO_N; ao.inputs['Distance'].default_value = AO_D
+                nt.links.new(ao.outputs['AO'], e.inputs[0])
+            elif kind == 'edge':
+                bv = nt.nodes.new('ShaderNodeBevel'); bv.samples = AO_N; bv.inputs['Radius'].default_value = EDGE_R
+                d = nt.nodes.new('ShaderNodeVectorMath'); d.operation = 'DOT_PRODUCT'
+                nt.links.new(bv.outputs[0], d.inputs[0]); nt.links.new(g.outputs['Normal'], d.inputs[1]); nt.links.new(d.outputs['Value'], e.inputs[0])
             else: v = 1.0 if m.name in GLOW else 0.0; e.inputs[0].default_value = (v, v, v, 1)
             nt.links.new(e.outputs[0], out.inputs[0])
     return im
@@ -38,11 +51,13 @@ for kind in KINDS:
         sc.render.bake.use_pass_direct = False; sc.render.bake.use_pass_indirect = False; sc.render.bake.use_pass_color = True
         bpy.ops.object.bake(type='DIFFUSE', margin=4, use_clear=True, uv_layer='atlas')
     else:
-        bpy.ops.object.bake(type='EMIT', margin=0 if kind == 'glow' else 2, use_clear=True, uv_layer='atlas')
+        sc.cycles.samples = 1
+        bpy.ops.object.bake(type='EMIT', margin=0 if kind in ('glow', 'id') else 2, use_clear=True, uv_layer='atlas')
     px = np.empty(S * S * 4, np.float32); im.pixels.foreach_get(px); px = px.reshape(S, S, 4)
     if kind == 'pos': np.save(os.path.join(WORK, 'maps/pos.npy'), px)
     elif kind == 'nrm': np.save(os.path.join(WORK, 'maps/nrm.npy'), px[..., :3].astype(np.float16))
     elif kind == 'glow': np.save(os.path.join(WORK, 'maps/glow.npy'), (px[..., 0] > 0.5))
+    elif kind in ('id', 'ao', 'edge'): np.save(os.path.join(WORK, 'maps/%s.npy' % kind), px[..., 0].astype(np.float16))
     else:
         rgb = np.clip(px[::-1, :, :3], 0, 1) ** (1 / 2.2)
         np.save(os.path.join(WORK, 'maps/base.npy'), (rgb * 255).astype(np.uint8))  # 上が上の向き、sRGB
@@ -50,7 +65,7 @@ for kind in KINDS:
     # 元に戻す（次の焼き込みのため）
     for m in MATS:
         nt = m.node_tree
-        for n in [n for n in nt.nodes if n.type in ('EMISSION', 'NEW_GEOMETRY')]: nt.nodes.remove(n)
+        for n in [n for n in nt.nodes if n.type in ('EMISSION', 'NEW_GEOMETRY', 'AMBIENT_OCCLUSION', 'BEVEL', 'VECT_MATH')]: nt.nodes.remove(n)
         for n in [n for n in nt.nodes if n.type == 'TEX_IMAGE' and n.image == im]: nt.nodes.remove(n)
         for sock in SAVED.get(m.name, []): nt.links.new(sock, nt.nodes['Material Output'].inputs[0])
     bpy.data.images.remove(im)

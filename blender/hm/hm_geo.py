@@ -97,11 +97,16 @@ for o in new:
         uvs['orig'].active_render = True
     o.select_set(True)
 bpy.context.view_layer.objects.active = new[0]
-bpy.ops.object.mode_set(mode='EDIT')
-bpy.ops.mesh.select_all(action='SELECT')
-bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0015, area_weight=0.0, scale_to_bounds=False)
-bpy.ops.uv.pack_islands(margin=0.002, rotate=True)
-bpy.ops.object.mode_set(mode='OBJECT')
+if os.environ.get('UV') == 'planar':
+    # 07号機 手作り版と同じ: 平らな島＋小さい金具・隠れた面・黒は色見本（hm_uv.py）
+    import hm_uv
+    hm_uv.planar(new, 1.0 / getattr(mod, 'KPX', 0.02312))
+else:
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0015, area_weight=0.0, scale_to_bounds=False)
+    bpy.ops.uv.pack_islands(margin=0.002, rotate=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
 tri = sum(len(p.vertices) - 2 for o in new for p in o.data.polygons)
 print('objects', len(new), 'tris', tri)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.abspath(WORK), 'geo.blend'))
