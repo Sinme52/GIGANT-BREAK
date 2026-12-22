@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, damp, mat, glow, box, cyl, group, sphere, approachAngle, rand, segSphere } from './util.js';
 import { ARENA_R } from './world.js';
 import { attach, hasPiece, pickVariants } from './models.js';
+import { placeLeg, makePose, mixPose, swingPose, GUARD, READY, STAB_BACK, STAB_IN, SWINGS, SWING, BladeTrail } from './pose.js';
 
 // 調整用の数値（遊びながら変える前提）
 export const P = {
@@ -13,13 +14,14 @@ export const P = {
   DASH_COST: 22,
   DASH_IFRAME: 0.3,
   GRAVITY: 30,
-  MAX_FALL: 42,         // 落ちる速さの上限
+  MAX_FALL: 55,         // 落ちる速さの上限
   // 上へのブースト（移動の入力がないときにブースト）
   RISE_HEIGHT: 2,       // 届く高さ。ボスの背の高さの何倍か
   RISE_COST: 28,
   RISE_MIN_V: 16,       // 届く高さの近くで押したときも、少しは浮く
   RISE_IFRAME: 0.3,
-  SLIDE_SPEED: 14,      // ボスの上に乗ったときに滑り落ちる速さ
+  BODY_GAP: 3.8,        // ボスの当たり判定の球から体の中心までを空ける距離。前傾や踏み込みで機体が埋まらず、刃だけが届く
+  SLIDE_SPEED: 21,      // ボスの上に乗ったときに滑り落ちる速さ
   EN_REGEN: 38,
   EN_REGEN_AIR: 8,
   EN_DELAY: 0.45,
@@ -36,10 +38,10 @@ export const P = {
   COYOTE: 0.12,
   // ロック先を中心に回る操作と自動攻撃
   BLADE_RANGE: 7,       // 当たり判定の表面からこの距離まで近づくとブレード
-  BLADE_CD: 0.38,
-  BLADE_DMG: 26,
-  RANGED_MAX: 110,      // これより遠いと何もしない
-  HOP_MAX_V: 60,        // 高い所の部位へ跳び上がる速さの上限
+  BLADE_CD: 0.5,        // 一振りの間隔。振りの型（pose.js の SWING）の振り抜きが終わる頃に次を振る
+  BLADE_DMG: 34,
+  RANGED_MAX: 165,      // これより遠いと何もしない
+  HOP_MAX_V: 75,        // 高い所の部位へ跳び上がる速さの上限
 };
 
 // 立ち姿の股・膝・足首の角度（左脚。右は y と z の符号が逆）。blender/player.py の js_consts() が書き出す値（三面図の立ち姿）
@@ -48,7 +50,19 @@ const restRot = (o, r, s) => o.rotation.set(r[0], s * r[1], s * r[2]);
 // 部品が左右で分かれていれば左右の名前で、なければ共通の名前で付ける（Meshy 版は共通）
 const attachSide = (g, base, s) => attach(g, hasPiece(`${base}_${s > 0 ? 'L' : 'R'}`) ? `${base}_${s > 0 ? 'L' : 'R'}` : base);
 
-const tmpV = new THREE.Vector3();
+const tmpV = new THREE.Vector3(), tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+const tmpE = new THREE.Euler(), tmpQ = new THREE.Quaternion();
+
+// 戦闘中の構え。脚を開いて膝を曲げ、胴を少し前へ傾ける（図鑑の立ち姿には使わない）
+const STANCE = {
+  CROUCH: 1.05,        // 腰を落とす量
+  WIDE: 1.36,          // 足を開く幅（中心から片足まで）
+  STAGGER: 0.7,        // 左足を前、右足を後ろへずらす量
+  LEAN: 0.10,          // 体全体の前傾
+  TORSO: 0.16,         // 胴の前傾（体全体に足す）
+  TOE: 0.32,           // つま先の開き
+};
+const PIVOT = new THREE.Vector3(0, 3.4, 0);   // 体を傾ける中心（腰）
 
 export class Player {
   constructor(G) {
@@ -80,7 +94,9 @@ export class Player {
     this.missileCd = 0;
     this.missileQueue = [];
     this.bladeCd = 0;
-    this.slashT = 0;
+    this.swing = null;
+    this.swingN = 0;
+    this.crouch = 0;
     this.orbitR = null;
     this.mode = 'none';
     this.pileCd = 0;
@@ -116,12 +132,16 @@ export class Player {
       flame.rotation.x = Math.PI;
       flame.position.set(s * 0.08, -1.36, -0.30);
       ankle.add(flame);
-      this.legs.push({ hip, knee, flame });
+      this.legs.push({ side: s, hip, knee, ankle, flame, foot: new THREE.Vector3(), pitch: 0 });
     }
+    // 足が地面に着いているときの足首の高さ
+    this.root.updateMatrixWorld(true);
+    this.ankleY = this.legs[1].ankle.getWorldPosition(new THREE.Vector3()).y;
+    for (const l of this.legs) l.foot.set(l.side * STANCE.WIDE, this.ankleY, l.side * STANCE.STAGGER);
     // 胴と頭、翼のような肩
     const torso = this.torso = group(body, 0, 4.484, 0);
     attach(torso, 'pl_torso');
-    const head = group(torso, 0, 1.09, 0.236);
+    const head = this.head = group(torso, 0, 1.09, 0.236);
     attach(head, 'pl_head');
     attach(group(torso, 0.767, 0.855, -0.059), 'pl_shoulder_L');
     attach(group(torso, -0.767, 0.855, -0.059), 'pl_shoulder_R');
@@ -169,6 +189,10 @@ export class Player {
     this.blade.visible = false;
     this.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     pickVariants(this.root);
+    this.trail = new BladeTrail(this.root);
+    this.arm = makePose();        // 左腕と胴の今の姿勢
+    this.armFrom = makePose();    // 振り始めたときの姿勢
+    mixPose(this.arm, GUARD, GUARD, 0);
   }
 
   heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }
@@ -233,7 +257,7 @@ export class Player {
     this.missileCd = Math.max(0, this.missileCd - dt);
     this.pileCd = Math.max(0, this.pileCd - dt);
     this.bladeCd = Math.max(0, (this.bladeCd ?? 0) - dt);
-    this.slashT = Math.max(0, (this.slashT ?? 0) - dt);
+    this.updateSlash(dt);
     const controls = G.state === 'battle';
 
     // ロック先へ向かう向き（地面の上で）と、その右
@@ -302,7 +326,7 @@ export class Player {
       for (const c of G.world.covers) this.pushOut(c.pos, c.r + 1.5, 6);
       if (G.boss) for (const h of G.boss.hittables()) {
         if (!h.solid || !h.active) continue;
-        for (const c of h.colliders) this.pushOutSphere(c.wp, c.r + this.radius * 0.8, G.boss.root.position, dt);
+        for (const c of h.colliders) this.pushOutSphere(c.wp, c.r + P.BODY_GAP, G.boss.root.position, dt);
       }
     }
 
@@ -399,26 +423,40 @@ export class Player {
     } else this.mode = 'far';
   }
 
-  // ブレードの一振り。間にシールドや装甲があればそちらに当たる
+  // ブレードを振り始める。三つの型を順に出し、刃が正面を通るときに当たる
   slash(t, c) {
-    const G = this.G;
     this.bladeCd = P.BLADE_CD;
-    this.slashT = 0.2;
-    this.slashSide = -(this.slashSide ?? 1);
+    mixPose(this.armFrom, this.arm, this.arm, 0);
+    this.swing = { form: SWINGS[this.swingN++ % SWINGS.length], t: 0, target: t, collider: c, done: false };
+  }
+
+  updateSlash(dt) {
+    const w = this.swing;
+    if (!w) return;
+    if (this.latched) { this.swing = null; return; }
+    w.prev = w.t;
+    w.t += dt;
+    if (w.prev <= SWING.WINDUP && w.t > SWING.WINDUP) this.G.sound.play('blade');
+    if (!w.done && w.t >= SWING.HIT) { w.done = true; this.slashHit(w.target, w.collider); }
+    if (w.t >= SWING.TOTAL) this.swing = null;
+  }
+
+  // 刃が届いた瞬間。間にシールドや装甲があればそちらに当たる
+  slashHit(t, c) {
+    const G = this.G;
+    if (G.state !== 'battle' || !t.active) return;
     const cc = this.center;
     const hit = G.combat.sweep(cc, c.wp);
     const target = hit ? hit.target : t;
     const point = hit ? hit.point : c.wp.clone();
     const dir = c.wp.clone().sub(cc).normalize();
     const eff = target.hit(P.BLADE_DMG, point, dir, 'blade');
-    G.sound.play('blade');
-    G.fx.slash(this.center.addScaledVector(dir, 2.5), this.yaw, this.slashSide);
     if (target.name === 'shield') return;
     if (eff > 0) {
-      G.fx.sparks(point, 0x90f0ff, 8, 18, 0.5);
+      G.fx.sparks(point, 0x90f0ff, 14, 22, 0.5);
       G.sound.play(eff >= P.BLADE_DMG * 0.6 ? 'hit' : 'armor');
       G.ui.hitmarker(eff < P.BLADE_DMG * 0.6);
-      G.hitstop(0.03);
+      G.hitstop(0.04);
     }
   }
 
@@ -439,7 +477,7 @@ export class Player {
     if (input.consume('boost') || ax.y < -0.7) { this.unlatch(false); return; }
     if (k >= 1 && this.pileCd <= 0) {
       this.pileCd = P.PILE_CD;
-      this.pile.position.y = this.pile.userData.base - 1.3;
+      this.pile.position.y = this.pile.userData.base - 0.6;
       G.onPile(a);
     }
   }
@@ -468,44 +506,136 @@ export class Player {
   }
 
   animate(dt) {
-    const G = this.G;
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.yaw;
-    const hs = Math.hypot(this.vel.x, this.vel.z);
-    // 移動方向へ少し傾ける
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-    const fwdV = (this.vel.x * fx + this.vel.z * fz) / P.MAX_SPEED;
-    const sideV = (this.vel.x * fz - this.vel.z * fx) / P.MAX_SPEED;
-    this.body.rotation.x = damp(this.body.rotation.x, clamp(fwdV * 0.25, -0.4, 0.4), 10, dt);
-    this.body.rotation.z = damp(this.body.rotation.z, clamp(-sideV * 0.25, -0.4, 0.4), 10, dt);
-    if (this.grounded && hs > 1) this.walkPhase += dt * hs * 0.55;
-    const sw = this.grounded ? Math.sin(this.walkPhase) * clamp(hs / P.MAX_SPEED, 0, 1) * 0.7 : 0.3;
-    this.legs[0].hip.rotation.x = damp(this.legs[0].hip.rotation.x, LEG_REST.hip[0] + (this.grounded ? sw : -0.5), 12, dt);
-    this.legs[1].hip.rotation.x = damp(this.legs[1].hip.rotation.x, LEG_REST.hip[0] + (this.grounded ? -sw : -0.2), 12, dt);
-    this.legs[0].knee.rotation.x = damp(this.legs[0].knee.rotation.x, LEG_REST.knee[0] + (this.grounded ? Math.max(0, -sw) * 0.8 : 0.9), 12, dt);
-    this.legs[1].knee.rotation.x = damp(this.legs[1].knee.rotation.x, LEG_REST.knee[0] + (this.grounded ? Math.max(0, sw) * 0.8 : 0.5), 12, dt);
+    // 機体から見た動きの向き（前と左が正）
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    const fwdV = (this.vel.x * sin + this.vel.z * cos) / P.MAX_SPEED;
+    const sideV = (this.vel.x * cos - this.vel.z * sin) / P.MAX_SPEED;
+
+    this.animateBlade(dt);
+    this.animateBody(dt, fwdV, sideV);
+    this.animateLegs(dt, fwdV, sideV);
+
+    // ライフルは前へ構える（肩を前へ上げ、肘を曲げる）。体の前傾の分だけ起こし、照準の上下に合わせる
+    this.armR.position.z = damp(this.armR.position.z, 0, 20, dt);
+    const lean = this.body.rotation.x + this.torso.rotation.x;
+    this.rifleX = damp(this.rifleX ?? 0, -0.85 - lean + (this.aimPitch ?? 0), 15, dt);
+    // 胴をひねっても銃口は前を向いたままにする
+    this.armR.quaternion.setFromEuler(tmpE.set(0, -this.arm.yaw * 0.85, 0)).multiply(tmpQ.setFromEuler(tmpE.set(this.rifleX, 0, -0.16)));
+    this.elbowR.rotation.x = -0.72;
+    this.pile.position.y = damp(this.pile.position.y, this.pile.userData.base, 10, dt);
+
     const jets = this.hovering || this.dashT > 0 || (!this.grounded && !this.latched);
     const fl = 0.6 + Math.random() * 0.5;
     for (const l of this.legs) { l.flame.visible = jets; l.flame.scale.set(1, fl * (this.hovering ? 1.6 : 1), 1); }
     for (const f of this.backFlames) { f.visible = this.dashT > 0 || this.hovering; f.scale.set(1, fl * (this.dashT > 0 ? 2 : 1), 1); }
-    this.armR.position.z = damp(this.armR.position.z, 0, 20, dt);
-    // 照準の上下に腕を合わせる
-    // ライフルは前へ構える（肩を前へ上げ、肘を曲げる）
-    this.armR.rotation.x = damp(this.armR.rotation.x, -0.95 + (this.aimPitch ?? 0), 15, dt);
-    this.armR.rotation.z = -0.08;
-    this.elbowR.rotation.x = -0.65;
-    this.pile.position.y = damp(this.pile.position.y, this.pile.userData.base, 10, dt);
-    // ブレード: 近接の間合いで前へ向けて光り、斬るたびに腕を振る。取りつき中は突き刺す構え
-    const bladeOn = this.mode === 'blade' || this.slashT > 0 || !!this.latched;
-    this.blade.scale.y = damp(this.blade.scale.y, bladeOn ? 1 : 0.01, 14, dt);
-    this.blade.visible = this.blade.scale.y > 0.05;
-    const swing = this.slashT > 0 ? (this.slashT / 0.2) : 0;
-    this.armL.rotation.y = damp(this.armL.rotation.y, this.slashT > 0 ? (this.slashSide ?? 1) * (swing * 2.4 - 1.2) : 0, 30, dt);
-    this.armL.rotation.x = damp(this.armL.rotation.x, bladeOn ? -0.95 : -0.3, 10, dt);
-    this.armL.rotation.z = damp(this.armL.rotation.z, bladeOn ? 0.05 : 0.22, 10, dt);
-    this.elbowL.rotation.x = damp(this.elbowL.rotation.x, bladeOn ? -0.22 : -0.35, 10, dt);
     // 被弾後の無敵時間は点滅（約 10Hz）
     this.root.visible = this.iframe > 0 ? Math.floor(this.iframe * 20) % 2 === 0 : true;
+  }
+
+  // 左腕とブレード。this.arm に腕の向き・肘・胴のひねりを求め、腕に当てはめる
+  animateBlade(dt) {
+    const w = this.swing;
+    const near = this.mode === 'blade';
+    // 刃の光。振り抜く間は長く伸びる
+    const cutting = w && w.t > SWING.WINDUP * 0.7 && w.t < SWING.WINDUP + SWING.CUT + 0.05;
+    const len = cutting ? 1.75 : near || w || this.latched ? 1 : 0.01;
+    this.blade.scale.y = damp(this.blade.scale.y, len, cutting ? 40 : 14, dt);
+    this.blade.visible = this.blade.scale.y > 0.05;
+
+    if (this.latched) {
+      // 肘を引き、突き刺す瞬間に合わせて伸ばす
+      const k = 1 - clamp(this.pileCd / P.PILE_CD, 0, 1);
+      const back = k < 0.25 ? 0 : k < 0.7 ? (k - 0.25) / 0.45 : 1 - (k - 0.7) / 0.3;
+      mixPose(this.arm, STAB_IN, STAB_BACK, back * back * (3 - 2 * back));
+    } else if (w) {
+      // 振りは速いので、1コマの間を細かく分けて刃の通り道を記録する
+      const n = cutting ? 5 : 1, t1 = w.t, t0 = Math.min(w.prev ?? 0, t1);
+      for (let i = 1; i <= n; i++) {
+        const t = t0 + (t1 - t0) * i / n;
+        swingPose(this.arm, w.form, this.armFrom, near ? READY : GUARD, t);
+        this.applyArm();
+        if (cutting && t > SWING.WINDUP && t1 > t0) this.sampleBlade((n - i) / n * dt);
+      }
+    } else {
+      mixPose(this.arm, this.arm, near ? READY : GUARD, 1 - Math.exp(-10 * dt));
+    }
+    this.applyArm();
+    this.trail.update(dt);
+  }
+
+  applyArm() {
+    this.armL.quaternion.copy(this.arm.q);
+    this.elbowL.rotation.x = this.arm.elbow;
+    // 胴のひねりの3割は腰から回す
+    this.body.rotation.y = this.arm.yaw * 0.3;
+    this.torso.rotation.y = this.arm.yaw * 0.7;
+  }
+
+  // 刃の根元と先の位置（機体の座標）を軌跡に足す
+  sampleBlade(age) {
+    this.blade.updateWorldMatrix(true, false);
+    this.blade.localToWorld(tmpA.set(0, -0.5, 0.1));
+    this.blade.localToWorld(tmpB.set(0, -2.85, 0.1));
+    this.trail.add(this.root.worldToLocal(tmpA), this.root.worldToLocal(tmpB), age);
+  }
+
+  // 腰の高さと体の傾き。動く向きへ傾け、着地では深く沈む
+  animateBody(dt, fwdV, sideV) {
+    const b = this.body, w = this.swing;
+    const landed = this.grounded && !this.wasGrounded;
+    this.wasGrounded = this.grounded;
+    if (landed) this.landT = 0.22;
+    this.landT = Math.max(0, (this.landT ?? 0) - dt);
+    // 振り抜くときは踏み込んで沈む
+    const step = w && this.grounded ? clamp((w.t - SWING.WINDUP * 0.6) / 0.1, 0, 1) * clamp((SWING.TOTAL - w.t) / SWING.BACK, 0, 1) : 0;
+    this.step = damp(this.step ?? 0, step, 25, dt);
+    const crouch = this.latched ? 0.2 : !this.grounded ? 0.1
+      : STANCE.CROUCH + (this.landT > 0 ? 0.55 : 0) + (this.dashT > 0 ? 0.3 : 0) + this.step * 0.2;
+    this.crouch = damp(this.crouch, crouch, 14, dt);
+    // 歩くと一歩ごとに腰が上下する
+    const bob = this.grounded ? Math.abs(Math.sin(this.walkPhase)) * 0.16 * clamp(Math.hypot(fwdV, sideV), 0, 1) : 0;
+    b.rotation.x = damp(b.rotation.x, STANCE.LEAN + clamp(fwdV * 0.16, -0.22, 0.35), 10, dt);
+    b.rotation.z = damp(b.rotation.z, clamp(-sideV * 0.14, -0.3, 0.3), 10, dt);
+    this.torso.rotation.x = STANCE.TORSO + this.arm.pitch;
+    // 頭は前傾とひねりを打ち消して相手を見る
+    this.head.rotation.set(-(b.rotation.x + this.torso.rotation.x) * 0.8 + (this.aimPitch ?? 0) * 0.4, -this.arm.yaw * 0.8, 0);
+    b.position.copy(PIVOT).applyQuaternion(b.quaternion).negate().add(PIVOT);
+    b.position.y += bob - this.crouch;
+    b.position.z += this.step * 0.45;
+  }
+
+  // 足を置く所を決めて、そこへ脚を曲げる
+  animateLegs(dt, fwdV, sideV) {
+    const v = clamp(Math.hypot(fwdV, sideV), 0, 1);
+    if (this.grounded && v > 0.06 && this.dashT <= 0) this.walkPhase += dt * v * P.MAX_SPEED * 0.55;
+    for (const l of this.legs) {
+      const s = l.side;
+      let x = s * STANCE.WIDE, y = this.ankleY, z = s * STANCE.STAGGER, pitch = 0;
+      if (this.latched) {
+        // 相手の体に足を突く
+        x = s * 1.25; y += s > 0 ? 1.15 : 0.55; z = s > 0 ? 0.75 : 0.35; pitch = -0.7;
+      } else if (this.dashT > 0) {
+        // ブースト中は足を進む向きの後ろへ流す
+        const k = 1 / Math.max(1, Math.hypot(fwdV, sideV));
+        x -= sideV * k * 0.75; z -= fwdV * k * 1.0; y += this.grounded ? 0.12 : 0.35; pitch = fwdV * k * 0.35;
+      } else if (!this.grounded) {
+        // 昇るときは脚を後ろへ流して膝を畳み、落ちるときは前へ出して着地に備える
+        const up = clamp(this.vel.y / 20, -1, 1);
+        x = s * 1.05; y += (s > 0 ? 0.75 : 0.3) + (1 - Math.abs(up)) * 0.15;
+        z = (s > 0 ? 0.25 : -0.55) - up * 0.45; pitch = 0.35 + up * 0.3;
+      } else if (v > 0.06) {
+        const ph = this.walkPhase + (s > 0 ? 0 : Math.PI);
+        const c = Math.cos(ph), lift = Math.max(0, -Math.sin(ph));
+        z = z * (1 - v * 0.6) + c * fwdV * 1.25; x += c * sideV * 0.8;
+        y += lift * 0.75 * v; pitch = lift * fwdV * 0.5;
+      } else if (s > 0) z += this.step * 0.75;    // 踏み込み
+      const k = 1 - Math.exp(-(this.grounded ? 22 : 10) * dt);
+      l.foot.lerp(tmpV.set(x, y, z), k);
+      l.pitch += (pitch - l.pitch) * k;
+      placeLeg(l, this.body, l.foot, l.pitch, s * STANCE.TOE);
+    }
   }
 }
 

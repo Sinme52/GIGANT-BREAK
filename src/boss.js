@@ -6,7 +6,7 @@ import { P } from './player.js';
 // ボスの大きさ。モデル（blender/ で作った寸法）に掛ける倍率。
 // ボスの体に付くもの（部品・当たり判定）は自動で大きくなる。間合い・予告の円・移動の速さなど、
 // 世界の座標で書く値は、各ボスの中で this.S を掛けて合わせる。
-export const BOSS_SCALE = 1.75;
+export const BOSS_SCALE = 2.625;
 
 // ボスの部位。メッシュの材質は部位ごとに複製し、被弾で光らせたり、壊れたら黒くしたりする。
 export class Part extends Hittable {

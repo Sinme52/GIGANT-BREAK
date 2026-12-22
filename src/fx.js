@@ -7,7 +7,6 @@ const markerGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
 const ringGeo = new THREE.RingGeometry(0.92, 1, 48).rotateX(-Math.PI / 2);
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 // 斬撃の弧（半円の帯）
-const slashGeo = new THREE.RingGeometry(2.2, 3.4, 32, 1, -Math.PI * 0.45, Math.PI * 0.9);
 
 export class FX {
   constructor(scene) {
@@ -158,20 +157,6 @@ export class FX {
     m.position.addVectors(a, b).multiplyScalar(0.5);
     m.lookAt(b);
     m.scale.set(thickness, thickness, len);
-  }
-  // ブレードの斬撃の弧。side で振る向きが変わる
-  slash(pos, yaw, side = 1) {
-    const m = new THREE.Mesh(slashGeo, new THREE.MeshBasicMaterial({ color: hot(0x90f4ff, 3), transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
-    m.position.copy(pos);
-    m.rotation.set(-Math.PI / 2 + side * 0.5, 0, 0);
-    const g = new THREE.Group();
-    g.position.copy(pos);
-    g.rotation.y = yaw;
-    m.position.set(0, 0, -1.5);
-    m.rotation.set(-Math.PI / 2, side * 0.45, Math.PI / 2);
-    g.add(m);
-    this.scene.add(g);
-    this.temps.push({ obj: g, life: 0.18, max: 0.18, update: (k) => { m.material.opacity = 0.9 * (1 - k); m.scale.setScalar(0.8 + k * 0.5); m.rotation.z = Math.PI / 2 - side * k * 1.2; } });
   }
   // ビームの本体（絵の光が流れる）。setBeam で両端と太さを決める
   beamSprite(color) { const m = beamSprite(color); this.scene.add(m); return m; }
