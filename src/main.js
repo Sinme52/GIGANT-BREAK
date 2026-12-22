@@ -218,7 +218,7 @@ function resume() {
   G.state = 'battle';
 }
 G.ui.onPause = () => { if (G.state === 'battle') pause(); };
-G.ui.onDodge = () => G.input.press('dodge');
+G.ui.onBoost = () => G.input.press('boost');
 G.ui.onPickPart = (part) => { if (G.state === 'battle') G.lock.pick(part); };
 G.input.onStick = (st) => G.ui.stick(st);
 addEventListener('keydown', (e) => {
@@ -302,11 +302,12 @@ function step(dt, rdt) {
       // タイトルではボスを画面の右に、選択画面では上に置く
       const c = b.root.position;
       const air = b.def.name === 'マエストロ';
-      const r = (air ? 66 : 58) + (G.menuView === 'title' ? 0 : 14);
-      camera.position.set(c.x + Math.sin(menuAng) * r, air ? 8 : 7, c.z + Math.cos(menuAng) * r);
+      const S = b.S;
+      const r = ((air ? 66 : 58) + (G.menuView === 'title' ? 0 : 14)) * S;
+      camera.position.set(c.x + Math.sin(menuAng) * r, (air ? 8 : 7) * S, c.z + Math.cos(menuAng) * r);
       const fx = -Math.sin(menuAng), fz = -Math.cos(menuAng);
-      const side = G.menuView === 'title' ? 16 : 0;
-      const ty = (air ? 24 : 11) + (G.menuView === 'title' ? 0 : -15);
+      const side = (G.menuView === 'title' ? 16 : 0) * S;
+      const ty = (air ? 19 : 11 * S) + (G.menuView === 'title' ? 0 : -15 * S);
       camera.lookAt(c.x + fz * side, ty, c.z - fx * side);
       camera.fov = 50;
       camera.updateProjectionMatrix();

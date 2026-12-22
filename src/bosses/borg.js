@@ -14,7 +14,7 @@ export const BORG_INFO = {
   stars: 1,
   blurb: '四本の柱のような脚で歩く移動要塞。連装主砲・ミサイル箱・後部砲塔と、近づくと踏みつけ。脚を2本壊すと崩れ落ち、腹の下の炉心に手が届く。',
   personality: '規則に忠実な老兵。何をするにも手順を読み上げる。',
-  hint: '赤い円には砲弾が落ちる。踏みつけの衝撃波は回避で抜けられる。',
+  hint: '赤い円には砲弾が落ちる。踏みつけの衝撃波は、上へ飛ぶかブーストで抜けられる。',
   // 司令官の指示（上から順に、まだ壊れていない部位を狙わせる）
   orders: [
     { part: 'leg', first: 'カザマだ。奴の脚を狙え。四本のうち二本潰せば、あのデカブツは立っていられん。', line: '次の脚だ。もう一本で倒れるぞ！' },
@@ -45,7 +45,7 @@ const LINES = {
 
 export class Borg extends Boss {
   constructor(G) {
-    super(G, { name: 'ボルグ', coreHp: 2200, staggerMax: 100, downDuration: 8.5, radioColor: '#e0a050', lines: LINES });
+    super(G, { name: 'ボルグ', height: 18, coreHp: 2200, staggerMax: 100, downDuration: 8.5, radioColor: '#e0a050', lines: LINES });
     this.build();
     this.root.position.set(0, 0, 40);
     this.yaw = Math.PI;
@@ -85,7 +85,7 @@ export class Borg extends Boss {
         colliders: [{ obj: hip, off: new THREE.Vector3(0, -1.6, 0), r: 2.6 }, { obj: knee, off: new THREE.Vector3(0, -1.0, 0), r: 2.3 }, { obj: knee, off: new THREE.Vector3(0, -4.2, d.z * 0.8), r: 3.2 }],
         onBreak: () => {
           knee.visible = false;
-          this.G.fx.debrisBurst(new THREE.Vector3().setFromMatrixPosition(knee.matrixWorld).setY(4), 10, 10, 2.5);
+          this.G.fx.debrisBurst(new THREE.Vector3().setFromMatrixPosition(knee.matrixWorld).setY(6), 10, 16, 4);
           this.radio('legBroken', true);
         },
       });
@@ -179,6 +179,7 @@ export class Borg extends Boss {
     const dist = this.distToPlayer();
     const st = this.state;
     const t = this.stateT;
+    const S = this.S;
 
     // 砲塔は常にプレイヤーへ
     if (!this.cannon.broken && !this.down) {
@@ -189,7 +190,7 @@ export class Borg extends Boss {
         this.muzzle.updateWorldMatrix(true, false);
         const mp = new THREE.Vector3().setFromMatrixPosition(this.barrel.matrixWorld);
         const want = Math.atan2(mp.y - pl.center.y, hdist(mp, pl.pos));
-        this.barrel.rotation.x = damp(this.barrel.rotation.x, clamp(want, -0.3, 0.5), 3, dt);
+        this.barrel.rotation.x = damp(this.barrel.rotation.x, clamp(want, -1.0, 0.5), 3, dt);
       }
     }
     // 後部砲塔はふだん後ろを向き、掃射のときだけプレイヤーへ回る
@@ -211,7 +212,7 @@ export class Borg extends Boss {
         if (t > 3) this.setState('idle');
         break;
       case 'idle': {
-        const range = this.fortress ? 0 : 34;
+        const range = this.fortress ? 0 : 30 * S;
         if (!this.fortress && dist > range) walk = true;
         this.facePlayer(dt, this.fortress ? 0.6 : 0.45);
         this.atkCd -= dt;
@@ -228,7 +229,7 @@ export class Borg extends Boss {
           const holdDir = new THREE.Vector3();
           let held = false;
           G.combat.beam({
-            warn: 1.45, fire: 0.16, width: 2.4, dmg: 26, color: 0xffc060, warnColor: 0xff3020,
+            warn: 1.45, fire: 0.16, width: 3.4, dmg: 26, color: 0xffc060, warnColor: 0xff3020,
             ends: (bt) => {
               muzzle.updateWorldMatrix(true, false);
               const a = new THREE.Vector3().setFromMatrixPosition(muzzle.matrixWorld);
@@ -247,7 +248,7 @@ export class Borg extends Boss {
               if (holdDir.y < -0.01) len = Math.min(len, a.y / -holdDir.y);
               const end = a.clone().addScaledVector(holdDir, len);
               G.fx.muzzle(a, 0xffe0a0);
-              G.fx.explosion(a, 0.8);
+              G.fx.explosion(a, 1.2);
               if (end.y < 1) { G.fx.explosion(end, 1.6); G.combat.burst(end, 6, 18); }
               G.sound.play('explode', 1.2);
               G.addShake(0.35);
@@ -269,7 +270,7 @@ export class Borg extends Boss {
           if (d.fired === 0) { this.radio('mortar'); }
           const pod = pods[d.fired % pods.length].pod;
           pod.updateWorldMatrix(true, false);
-          const from = new THREE.Vector3().setFromMatrixPosition(pod.matrixWorld).add(new THREE.Vector3(0, 3, 0));
+          const from = new THREE.Vector3().setFromMatrixPosition(pod.matrixWorld).add(new THREE.Vector3(0, 3 * S, 0));
           const lead = new THREE.Vector3(pl.vel.x, 0, pl.vel.z).multiplyScalar(1.2);
           const target = pl.pos.clone().add(lead);
           if (d.fired > 0) target.add(new THREE.Vector3(rand(-11, 11), 0, rand(-11, 11)));
@@ -308,7 +309,7 @@ export class Borg extends Boss {
         if (!d.m) {
           d.m = true;
           G.sound.play('warn');
-          G.fx.marker(this.root.position, 14, 1.1);
+          G.fx.marker(this.root.position, 14 * S, 1.1);
           this.radio('stomp');
         }
         if (t < 1.1) { bodyTargetY += 3; pitch -= 0.12; }
@@ -327,7 +328,7 @@ export class Borg extends Boss {
         const n = 14;
         if (t > 0.4 && d.fired < n && t > 0.4 + d.fired * 0.09) {
           const a = d.fired * 0.9 + this.yaw;
-          const r = 14 + d.fired * 3;
+          const r = 14 * S + d.fired * 3.5;
           const target = new THREE.Vector3(this.root.position.x + Math.sin(a) * r, 0, this.root.position.z + Math.cos(a) * r);
           if (d.fired % 4 === 3) target.copy(pl.pos).setY(0);
           const from = this.body.localToWorld(new THREE.Vector3(0, 6, -2));
@@ -361,7 +362,7 @@ export class Borg extends Boss {
 
     // 歩く
     if (walk && this.legsAlive >= 3) {
-      const speed = this.legsAlive === 4 ? 4.2 : 2.6;
+      const speed = this.legsAlive === 4 ? 6 : 3.8;
       const fw = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
       this.root.position.addScaledVector(fw, speed * dt);
       this.walkPhase += dt * 2.0;
@@ -369,7 +370,7 @@ export class Borg extends Boss {
       if (Math.sin(this.walkPhase) < 0.5) this._stepped = false;
     }
     const r = Math.hypot(this.root.position.x, this.root.position.z);
-    if (r > 95) this.root.position.multiplyScalar(95 / r);
+    if (r > 88) this.root.position.multiplyScalar(88 / r);
     // 脚: 胴が下がった分だけ外へ開いて踏ん張る。歩くときは前後に振る
     const splay = this.legSplay(this.body.position.y);
     for (const l of this.legs) {
@@ -388,25 +389,26 @@ export class Borg extends Boss {
     const g = 30;
     const vel = new THREE.Vector3((target.x - from.x) / T, (target.y - from.y + 0.5 * g * T * T) / T, (target.z - from.z) / T);
     const marker = G.fx.marker(target, blast, T, 0xff4020);
-    G.combat.shell({ pos: from, vel, grav: g, r: 0.9, dmg, blast, color: 0xff6030, trail: 0xff8040, marker, size: 0.9, life: T + 1 });
+    G.combat.shell({ pos: from, vel, grav: g, r: 1.3, dmg, blast, color: 0xff6030, trail: 0xff8040, marker, size: 0.9, life: T + 1 });
   }
 
   slam() {
     const G = this.G;
+    const S = this.S;
     G.sound.play('stomp');
     G.addShake(0.8);
     G.hitstop(0.05);
-    G.combat.ring({ pos: this.root.position, r0: 6, speed: 30, maxR: 50, height: 2.4, dmg: 20 });
-    G.combat.burst(this.root.position.clone().setY(1), 10, 22, 6);
-    for (let i = 0; i < 10; i++) G.fx.smoke(this.root.position.clone().add(new THREE.Vector3(rand(-8, 8), 0.5, rand(-8, 8))), 5, 0x9a8466, 1.4);
+    G.combat.ring({ pos: this.root.position, r0: 6 * S, speed: 36, maxR: 42 * S, height: 3, dmg: 20 });
+    G.combat.burst(this.root.position.clone().setY(1), 10 * S, 22, 6 * S);
+    for (let i = 0; i < 10; i++) G.fx.smoke(this.root.position.clone().add(new THREE.Vector3(rand(-8, 8) * S, 0.5, rand(-8, 8) * S)), 5 * S, 0x9a8466, 1.4);
   }
 
   chooseAttack(dist) {
     const opts = [];
-    if (dist < 26) opts.push(['stomp', 6]);
+    if (dist < 26 * this.S) opts.push(['stomp', 6]);
     if (!this.cannon.broken) opts.push(['cannon', 3]);
     if (this.pods.some((p) => !p.part.broken)) opts.push(['mortar', 3]);
-    if (!this.gunPart.broken && dist < 70) opts.push(['gatling', 2.5]);
+    if (!this.gunPart.broken && dist < 95) opts.push(['gatling', 2.5]);
     if (this.phase >= 2) opts.push(['barrage', 2.5]);
     if (!opts.length) opts.push(['stomp', 1]);
     let sum = opts.reduce((a, o) => a + o[1], 0);

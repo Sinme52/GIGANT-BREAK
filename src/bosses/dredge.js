@@ -47,11 +47,11 @@ const LINES = {
 const WAIST_Y = 7.2;
 const FINGERS = [[-1.35, 0], [0.7, 1.2], [0.7, -1.2]];
 const FORE = { x: -0.2, z: 0.12 };
-const BURY = -30;
+const BURY = -30;   // 潜る深さ（倍率を掛ける前）
 
 export class Dredge extends Boss {
   constructor(G) {
-    super(G, { name: 'ドレッジ', coreHp: 2300, staggerMax: 100, downDuration: 8.5, radioColor: '#e8b830', lines: LINES });
+    super(G, { name: 'ドレッジ', height: 24.6, coreHp: 2300, staggerMax: 100, downDuration: 8.5, radioColor: '#e8b830', lines: LINES });
     this.build();
     this.root.position.set(0, 0, 42);
     this.yaw = Math.PI;
@@ -190,6 +190,8 @@ export class Dredge extends Boss {
     const st = this.state;
     const t = this.stateT;
     const d = this.stateData;
+    const S = this.S;
+    const bury = BURY * S;
     const fw = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
 
     let drive = 0;           // キャタピラの速さ
@@ -207,7 +209,7 @@ export class Dredge extends Boss {
         break;
       case 'idle': {
         this.turnTo(dt, 0.55);
-        if (dist > 30) drive = 1;
+        if (dist > 27 * S) drive = 1;
         this.atkCd -= dt;
         if (this.atkCd <= 0) this.chooseAttack(dist);
         break;
@@ -220,21 +222,21 @@ export class Dredge extends Boss {
           if (t < 0.8) this.turnTo(dt, 2.2);
           else if (!d.lane) {
             d.dir = fw.clone();
-            d.lane = G.fx.lane(this.root.position, this.root.position.clone().addScaledVector(d.dir, 48), 9, 0.5);
+            d.lane = G.fx.lane(this.root.position, this.root.position.clone().addScaledVector(d.dir, 72), 9 * S, 0.5);
           }
           if (t > 1.3) { d.phase = 'dash'; d.t0 = t; G.sound.play('dash'); }
         } else if (d.phase === 'dash') {
-          const sp = this.tracksAlive === 2 ? 40 : (this.tracksAlive === 1 ? 26 : 16);
+          const sp = this.tracksAlive === 2 ? 60 : (this.tracksAlive === 1 ? 39 : 24);
           this.root.position.addScaledVector(d.dir, sp * dt);
           drillSpin = 40;
-          if (Math.random() < dt * 30) G.fx.smoke(this.root.position.clone().add(new THREE.Vector3(rand(-4, 4), 0.5, rand(-4, 4))), 4, 0x9a8466, 1.2);
+          if (Math.random() < dt * 30) G.fx.smoke(this.root.position.clone().add(new THREE.Vector3(rand(-4, 4) * S, 0.5, rand(-4, 4) * S)), 4 * S, 0x9a8466, 1.2);
           const tip = this.drillTip.getWorldPosition(new THREE.Vector3());
-          if (!d.hit && (tip.distanceTo(pl.center) < 6 || hdist(this.root.position, pl.pos) < 7) && pl.pos.y < 16) {
+          if (!d.hit && (tip.distanceTo(pl.center) < 6 * S || hdist(this.root.position, pl.pos) < 7 * S) && pl.pos.y < 16 * S) {
             d.hit = true;
             pl.damage(30, tip);
             G.hitstop(0.06);
           }
-          if (t - d.t0 > 48 / sp) { d.phase = 'rec'; d.t0 = t; G.addShake(0.3); }
+          if (t - d.t0 > 72 / sp) { d.phase = 'rec'; d.t0 = t; G.addShake(0.3); }
         } else if (t - d.t0 > 0.8) this.endAttack();
         break;
       }
@@ -243,38 +245,38 @@ export class Dredge extends Boss {
         if (!d.phase) { d.phase = 'dig'; this.radio('burrow'); G.sound.play('warn'); }
         armR = 0.3; foreR = 0.5; armL = 0.2; drillSpin = 45; fanSpin = 30;
         if (d.phase === 'dig') {
-          rootY = BURY * clamp((t - 0.5) / 1.6, 0, 1);
+          rootY = bury * clamp((t - 0.5) / 1.6, 0, 1);
           lean = 0.35;
-          if (Math.random() < dt * 25) G.fx.smoke(this.root.position.clone().add(new THREE.Vector3(rand(-7, 7), 0.4, rand(-7, 7))), 6, 0x9a8466, 1.6);
+          if (Math.random() < dt * 25) G.fx.smoke(this.root.position.clone().add(new THREE.Vector3(rand(-7, 7) * S, 0.4, rand(-7, 7) * S)), 6 * S, 0x9a8466, 1.6);
           if (Math.random() < dt * 4) { G.addShake(0.2); G.sound.play('stomp'); }
           if (t > 2.1) { d.phase = 'under'; d.t0 = t; this.setBuried(true); }
         } else if (d.phase === 'under') {
-          rootY = BURY;
+          rootY = bury;
           if (!d.mark && t - d.t0 > 0.5) {
             const lead = new THREE.Vector3(pl.vel.x, 0, pl.vel.z).multiplyScalar(0.6);
             d.at = pl.pos.clone().add(lead).setY(0);
             const r = Math.hypot(d.at.x, d.at.z);
             if (r > 90) d.at.multiplyScalar(90 / r);
-            d.mark = G.fx.marker(d.at, 9, 1.3, 0xff4020);
+            d.mark = G.fx.marker(d.at, 9 * S, 1.3, 0xff4020);
             G.sound.play('warn');
           }
-          if (d.mark && Math.random() < dt * 12) G.fx.smoke(d.at.clone().add(new THREE.Vector3(rand(-6, 6), 0.3, rand(-6, 6))), 3, 0xb09070, 0.8);
+          if (d.mark && Math.random() < dt * 12) G.fx.smoke(d.at.clone().add(new THREE.Vector3(rand(-6, 6) * S, 0.3, rand(-6, 6) * S)), 3 * S, 0xb09070, 0.8);
           if (t - d.t0 > 1.8) {
             d.phase = 'erupt'; d.t0 = t;
-            this.root.position.set(d.at.x, BURY, d.at.z);
+            this.root.position.set(d.at.x, bury, d.at.z);
             this.yaw = yawTo(this.root.position, pl.pos);
             this.root.rotation.y = this.yaw;
             this.setBuried(false);
           }
         } else if (d.phase === 'erupt') {
           armR = -2.6; foreR = 0; twist = 0; lean = -0.3;
-          rootY = Math.min(0, BURY + (t - d.t0) * 75);
-          if (!d.burst && rootY > -10) {
+          rootY = Math.min(0, bury + (t - d.t0) * 75 * S);
+          if (!d.burst && rootY > -10 * S) {
             d.burst = true;
-            G.combat.burst(d.at.clone().setY(2), 9, 28, 14);
-            G.combat.ring({ pos: d.at, r0: 6, speed: 26, maxR: 30, height: 2.2, dmg: 14 });
-            G.fx.debrisBurst(d.at.clone().setY(1), 22, 26, 2.2, 0x9a7a50);
-            for (let i = 0; i < 12; i++) G.fx.smoke(d.at.clone().add(new THREE.Vector3(rand(-8, 8), rand(0, 6), rand(-8, 8))), 7, 0x9a8466, 1.8);
+            G.combat.burst(d.at.clone().setY(2), 9 * S, 28, 14 * S);
+            G.combat.ring({ pos: d.at, r0: 6 * S, speed: 32, maxR: 28 * S, height: 2.8, dmg: 14 });
+            G.fx.debrisBurst(d.at.clone().setY(1), 22, 36, 3.6, 0x9a7a50);
+            for (let i = 0; i < 12; i++) G.fx.smoke(d.at.clone().add(new THREE.Vector3(rand(-8, 8), rand(0, 6), rand(-8, 8)).multiplyScalar(S)), 7 * S, 0x9a8466, 1.8);
             G.sound.play('explode', 1.3); G.sound.play('stomp');
             G.addShake(0.9); G.hitstop(0.05);
           }
@@ -296,8 +298,8 @@ export class Dredge extends Boss {
           const lead = new THREE.Vector3(pl.vel.x, 0, pl.vel.z).multiplyScalar(1.3);
           const target = pl.pos.clone().add(lead).setY(0);
           if (d.n > 0) target.add(new THREE.Vector3(rand(-9, 9), 0, rand(-9, 9)));
-          this.lob(from, target, 1.6, 16, 4.5);
-          G.fx.smoke(from, 3, 0x9a8466, 0.8);
+          this.lob(from, target, 1.6, 16, 6);
+          G.fx.smoke(from, 3 * S, 0x9a8466, 0.8);
           G.sound.play('explode', 0.25);
           d.n++;
         }
@@ -310,9 +312,9 @@ export class Dredge extends Boss {
         if (!d.phase) {
           d.phase = 'wind'; d.claw = useClaw;
           G.sound.play('warn'); this.radio('smash');
-          d.at = this.root.position.clone().addScaledVector(fw, 9).add(new THREE.Vector3(fw.z, 0, -fw.x).multiplyScalar(d.claw ? 6 : -6)).setY(0);
+          d.at = this.root.position.clone().addScaledVector(fw, 9 * S).add(new THREE.Vector3(fw.z, 0, -fw.x).multiplyScalar((d.claw ? 6 : -6) * S)).setY(0);
           if (this.drillPart.broken && this.claw.broken) d.at = this.root.position.clone().setY(0);
-          G.fx.marker(d.at, 9, 1.0);
+          G.fx.marker(d.at, 9 * S, 1.0);
         }
         this.turnTo(dt, 0.8);
         if (t < 1.0) { if (d.claw) armL = -2.2; else armR = -2.2; lean = -0.15; }
@@ -321,10 +323,10 @@ export class Dredge extends Boss {
           lean = 0.25;
           if (!d.hit) {
             d.hit = true;
-            G.combat.burst(d.at.clone().setY(1), 9, 24, 8);
-            G.combat.ring({ pos: d.at, r0: 4, speed: 28, maxR: 22, height: 2.0, dmg: 12 });
-            G.fx.debrisBurst(d.at.clone().setY(1), 12, 18, 1.6, 0x9a7a50);
-            for (let i = 0; i < 6; i++) G.fx.smoke(d.at.clone().add(new THREE.Vector3(rand(-5, 5), 0.5, rand(-5, 5))), 5, 0x9a8466, 1.4);
+            G.combat.burst(d.at.clone().setY(1), 9 * S, 24, 8 * S);
+            G.combat.ring({ pos: d.at, r0: 4 * S, speed: 34, maxR: 22 * S, height: 2.6, dmg: 12 });
+            G.fx.debrisBurst(d.at.clone().setY(1), 12, 26, 2.8, 0x9a7a50);
+            for (let i = 0; i < 6; i++) G.fx.smoke(d.at.clone().add(new THREE.Vector3(rand(-5, 5) * S, 0.5, rand(-5, 5) * S)), 5 * S, 0x9a8466, 1.4);
             G.sound.play('stomp'); G.addShake(0.6); G.hitstop(0.04);
           }
         }
@@ -369,13 +371,13 @@ export class Dredge extends Boss {
 
     // キャタピラで走る
     if (drive && this.tracksAlive > 0 && st === 'idle') {
-      const sp = this.tracksAlive === 2 ? 7 : 3.5;
+      const sp = this.tracksAlive === 2 ? 10 : 5;
       this.root.position.addScaledVector(fw, sp * dt);
       this.roll += dt * 9;
-      if (Math.random() < dt * 6) G.fx.smoke(this.root.position.clone().addScaledVector(fw, -5).add(new THREE.Vector3(rand(-5, 5), 0.4, rand(-1, 1))), 3, 0xa08a6a, 1.0);
+      if (Math.random() < dt * 6) G.fx.smoke(this.root.position.clone().addScaledVector(fw, -5 * S).add(new THREE.Vector3(rand(-5, 5) * S, 0.4, rand(-1, 1) * S)), 3 * S, 0xa08a6a, 1.0);
     }
     const r = Math.hypot(this.root.position.x, this.root.position.z);
-    if (r > 95) { this.root.position.x *= 95 / r; this.root.position.z *= 95 / r; }
+    if (r > 92) { this.root.position.x *= 92 / r; this.root.position.z *= 92 / r; }
 
     // 上半身・腕・爪
     const k = st === 'smash' && t > 1.0 ? 22 : 5;
@@ -397,9 +399,9 @@ export class Dredge extends Boss {
     this.grille.rotation.x = damp(this.grille.rotation.x, this.down ? -1.6 : 0, 4, dt);
     this.coreGlow.material.emissiveIntensity = this.coreGlowBase * ((this.down ? 2.5 : 0.45) + Math.sin(G.time * 7) * 0.2);
     this.smokeT -= dt;
-    if (this.smokeT <= 0 && this.root.visible && this.root.position.y > -5) {
+    if (this.smokeT <= 0 && this.root.visible && this.root.position.y > -5 * S) {
       this.smokeT = st === 'idle' && drive ? 0.12 : 0.35;
-      for (const s of [-1, 1]) G.fx.smoke(this.body.localToWorld(new THREE.Vector3(s * 1.45, 17.2, -4.6)), 2.2, 0x3a342e, 1.4);
+      for (const s of [-1, 1]) G.fx.smoke(this.body.localToWorld(new THREE.Vector3(s * 1.45, 17.2, -4.6)), 2.2 * S, 0x3a342e, 1.4);
     }
   }
 
@@ -413,15 +415,16 @@ export class Dredge extends Boss {
     const g = 30;
     const vel = new THREE.Vector3((target.x - from.x) / T, (target.y - from.y + 0.5 * g * T * T) / T, (target.z - from.z) / T);
     const marker = G.fx.marker(target, blast, T, 0xff4020);
-    G.combat.shell({ pos: from, vel, grav: g, r: 1.1, dmg, blast, color: 0xc08040, trail: 0x9a8466, marker, size: 1.0, life: T + 1 });
+    G.combat.shell({ pos: from, vel, grav: g, r: 1.8, dmg, blast, color: 0xc08040, trail: 0x9a8466, marker, size: 1.3, life: T + 1 });
   }
 
   chooseAttack(dist) {
     const opts = [];
-    if (dist < 20) opts.push(['smash', 6]);
-    if (!this.drillPart.broken && dist > 14) opts.push(['charge', 3.5]);
-    if (this.canBurrow) opts.push(['burrow', dist > 25 ? 3 : 2]);
-    if (!this.claw.broken && dist > 12) opts.push(['rocks', 3]);
+    const S = this.S;
+    if (dist < 20 * S) opts.push(['smash', 6]);
+    if (!this.drillPart.broken && dist > 14 * S) opts.push(['charge', 3.5]);
+    if (this.canBurrow) opts.push(['burrow', dist > 25 * S ? 3 : 2]);
+    if (!this.claw.broken && dist > 12 * S) opts.push(['rocks', 3]);
     if (this.phase >= 2 && !this.drillPart.broken) opts.push(['geyser', 2.5]);
     if (!opts.length) opts.push(['smash', 1]);
     let r = Math.random() * opts.reduce((a, o) => a + o[1], 0);

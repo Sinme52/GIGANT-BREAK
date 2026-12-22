@@ -12,11 +12,14 @@ export const P = {
   DASH_TIME: 0.24,
   DASH_COST: 22,
   DASH_IFRAME: 0.3,
-  JUMP_V: 13,
   GRAVITY: 30,
-  HOVER_ACCEL: 46,
-  HOVER_MAX_UP: 11,
-  HOVER_COST: 26,       // 毎秒
+  MAX_FALL: 42,         // 落ちる速さの上限
+  // 上へのブースト（移動の入力がないときにブースト）
+  RISE_HEIGHT: 2,       // 届く高さ。ボスの背の高さの何倍か
+  RISE_COST: 28,
+  RISE_MIN_V: 16,       // 届く高さの近くで押したときも、少しは浮く
+  RISE_IFRAME: 0.3,
+  SLIDE_SPEED: 14,      // ボスの上に乗ったときに滑り落ちる速さ
   EN_REGEN: 38,
   EN_REGEN_AIR: 8,
   EN_DELAY: 0.45,
@@ -28,14 +31,15 @@ export const P = {
   MISSILE_DMG: 16,
   PILE_CD: 0.42,
   PILE_DMG: 38,
-  LATCH_RANGE: 15,
+  LATCH_RANGE: 15,      // ボスの倍率を掛ける前
+  LATCH_TIME: 0.25,
   COYOTE: 0.12,
   // ロック先を中心に回る操作と自動攻撃
   BLADE_RANGE: 7,       // 当たり判定の表面からこの距離まで近づくとブレード
   BLADE_CD: 0.38,
   BLADE_DMG: 26,
-  RANGED_MAX: 85,       // これより遠いと何もしない
-  HOP_MAX_V: 38,        // 高い所の部位へ跳び上がる速さの上限
+  RANGED_MAX: 110,      // これより遠いと何もしない
+  HOP_MAX_V: 60,        // 高い所の部位へ跳び上がる速さの上限
 };
 
 // 立ち姿の股・膝・足首の角度（左脚。右は y と z の符号が逆）。blender/player.py の js_consts() が書き出す値（三面図の立ち姿）
@@ -43,6 +47,8 @@ const LEG_REST = { hip: [0.226, -0.063, 0.268], knee: [-0.166, 0.021, -0.148], a
 const restRot = (o, r, s) => o.rotation.set(r[0], s * r[1], s * r[2]);
 // 部品が左右で分かれていれば左右の名前で、なければ共通の名前で付ける（Meshy 版は共通）
 const attachSide = (g, base, s) => attach(g, hasPiece(`${base}_${s > 0 ? 'L' : 'R'}`) ? `${base}_${s > 0 ? 'L' : 'R'}` : base);
+
+const tmpV = new THREE.Vector3();
 
 export class Player {
   constructor(G) {
@@ -69,6 +75,7 @@ export class Player {
     this.dashT = 0;
     this.dashCd = 0;
     this.dashDir = new THREE.Vector3();
+    this.riseT = 0;
     this.fireCd = 0;
     this.missileCd = 0;
     this.missileQueue = [];
@@ -118,7 +125,7 @@ export class Player {
     attach(head, 'pl_head');
     attach(group(torso, 0.767, 0.855, -0.059), 'pl_shoulder_L');
     attach(group(torso, -0.767, 0.855, -0.059), 'pl_shoulder_R');
-    // 腰の推進器の炎（回避のときに噴く）と、推進器の上から出るミサイル。
+    // 腰の推進器の炎（ブーストのときに噴く）と、推進器の上から出るミサイル。
     // 推進器の噴射口は後ろ下を向く（blender/player.py の POD_N と同じ位置。側面図の向き）
     this.backFlames = [];
     this.podMuzzles = [];
@@ -167,7 +174,7 @@ export class Player {
   heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }
 
   damage(dmg, src) {
-    if (this.dead || this.iframe > 0 || this.dashT > 0 || this.G.state !== 'battle') return false;
+    if (this.dead || this.iframe > 0 || this.dashT > 0 || this.riseT > 0 || this.G.state !== 'battle') return false;
     this.G.stats.damageTaken += Math.min(dmg, this.hp);
     this.hp -= dmg;
     this.iframe = P.HIT_IFRAME;
@@ -195,6 +202,9 @@ export class Player {
 
   latchTo(anchor) {
     this.latched = anchor;
+    this.latchFrom = this.pos.clone();
+    this.latchT = 0;
+    this.riseT = 0;
     this.vel.set(0, 0, 0);
     this.G.sound.play('latch');
     this.G.addShake(0.2);
@@ -218,6 +228,7 @@ export class Player {
     if (this.dead) return;
     this.iframe = Math.max(0, this.iframe - dt);
     this.dashCd = Math.max(0, this.dashCd - dt);
+    this.riseT = Math.max(0, this.riseT - dt);
     this.fireCd = Math.max(0, this.fireCd - dt);
     this.missileCd = Math.max(0, this.missileCd - dt);
     this.pileCd = Math.max(0, this.pileCd - dt);
@@ -238,28 +249,27 @@ export class Player {
     if (ax.y !== 0 || this.orbitR == null || ax.x === 0) this.orbitR = hd;
     let radial = ax.y;
     if (ax.y === 0 && ax.x !== 0) radial = clamp((hd - this.orbitR) * 0.3, -0.7, 0.7);
+    if (hd < 3 && this.pos.y > lp.y) radial = Math.min(radial, 0);   // ロック先の真上では、それ以上前へ出ない
     const wish = right.clone().multiplyScalar(ax.x).addScaledVector(fwd, radial);
     if (wish.lengthSq() > 1) wish.normalize();
-    if (ax.x !== 0) this.lastSide = Math.sign(ax.x);
 
     if (this.latched) {
       this.updateLatched(dt, input, ax);
     } else {
-      // 回避（ダッシュ中は無敵）
-      if (controls && input.consume('dodge') && this.dashCd <= 0 && this.en >= P.DASH_COST * 0.5) {
-        this.en = Math.max(0, this.en - P.DASH_COST);
+      // ブースト。移動の入力があればその向きへダッシュ、なければ上へ飛ぶ（どちらも出だしは無敵。空中でも使える）
+      const neutral = ax.x === 0 && ax.y === 0;
+      const cost = neutral ? P.RISE_COST : P.DASH_COST;
+      if (controls && this.dashCd <= 0 && this.en >= cost * 0.5 && input.consume('boost')) {
+        this.en = Math.max(0, this.en - cost);
         this.enDelay = P.EN_DELAY;
-        this.dashT = P.DASH_TIME;
-        this.dashCd = P.DASH_TIME + 0.12;
-        this.dashDir.copy(wish.lengthSq() > 0.01 ? wish : right.clone().multiplyScalar(this.lastSide ?? 1)).normalize();
-        G.sound.play('dash');
         G.stats.dashes++;
+        if (neutral) this.rise(); else this.dash(wish.lengthSq() > 0.01 ? wish : fwd);
       }
       if (this.dashT > 0) {
         this.dashT -= dt;
         this.vel.x = this.dashDir.x * P.DASH_SPEED;
         this.vel.z = this.dashDir.z * P.DASH_SPEED;
-        this.vel.y = Math.max(this.vel.y, 0);
+        this.vel.y = Math.max(this.vel.y, 0);   // 落ちている間のダッシュは高さを保つ。上昇中なら昇りながら横へ飛ぶ
         if (Math.random() < 0.9) G.fx.trail(this.center, 0x80e0ff, 2.2);
       } else {
         // 加速と減速（反対向きは強めに減速）
@@ -273,14 +283,17 @@ export class Player {
         this.vel.x = hv.x; this.vel.z = hv.z;
       }
       this.hovering = !this.grounded && this.vel.y > 0;
-      if (this.dashT <= 0) this.vel.y -= P.GRAVITY * dt;
+      if (this.dashT <= 0 || this.vel.y > 0) this.vel.y = Math.max(this.vel.y - P.GRAVITY * dt, -P.MAX_FALL);
+      if (this.hovering && this.vel.y > 12) {
+        G.fx.trail(tmpV.set(this.pos.x + rand(-0.6, 0.6), this.pos.y + 0.4, this.pos.z + rand(-0.6, 0.6)), 0x80c8ff, 2.4);
+        if (Math.random() < dt * 20) G.fx.smoke(this.pos, 2.4, 0xb8b0a8, 0.8);
+      }
 
       this.pos.addScaledVector(this.vel, dt);
       if (this.pos.y <= 0) {
         if (!this.grounded && this.vel.y < -14) { G.addShake(0.12); G.fx.smoke(this.pos, 3, 0x9a8466, 0.8); }
         this.pos.y = 0; this.vel.y = 0; this.grounded = true;
       } else this.grounded = false;
-      if (this.pos.y > 60) { this.pos.y = 60; this.vel.y = Math.min(this.vel.y, 0); }
 
       // アリーナの外に出ない
       const r = Math.hypot(this.pos.x, this.pos.z);
@@ -289,7 +302,7 @@ export class Player {
       for (const c of G.world.covers) this.pushOut(c.pos, c.r + 1.5, 6);
       if (G.boss) for (const h of G.boss.hittables()) {
         if (!h.solid || !h.active) continue;
-        for (const c of h.colliders) this.pushOutSphere(c.wp, c.r + this.radius * 0.8);
+        for (const c of h.colliders) this.pushOutSphere(c.wp, c.r + this.radius * 0.8, G.boss.root.position, dt);
       }
     }
 
@@ -318,6 +331,30 @@ export class Player {
     }
 
     this.animate(dt);
+  }
+
+  // 上へのブーストで届く高さ（足元の高さ）
+  get riseTop() { return (this.G.boss?.height ?? 30) * P.RISE_HEIGHT; }
+
+  // 上へ飛ぶ。どの高さから押しても、頂点が riseTop になる速さで打ち上げる
+  rise() {
+    const G = this.G;
+    this.vel.y = Math.max(P.RISE_MIN_V, Math.sqrt(2 * P.GRAVITY * Math.max(0, this.riseTop - this.pos.y)));
+    this.riseT = P.RISE_IFRAME;
+    this.dashCd = 0.3;
+    G.sound.play('jet');
+    G.sound.play('dash');
+    if (this.pos.y < 1) {
+      for (let i = 0; i < 6; i++) G.fx.smoke(tmpV.set(this.pos.x + rand(-2, 2), 0.4, this.pos.z + rand(-2, 2)), 4, 0xb09a78, 1);
+      G.addShake(0.15);
+    }
+    this.grounded = false;
+  }
+  dash(dir) {
+    this.dashT = P.DASH_TIME;
+    this.dashCd = P.DASH_TIME + 0.12;
+    this.dashDir.copy(dir).normalize();
+    this.G.sound.play('dash');
   }
 
   // 近ければブレード、離れていれば射撃、遠すぎると何もしない
@@ -390,13 +427,17 @@ export class Player {
     const a = this.latched;
     a.obj.updateWorldMatrix(true, false);
     const wp = new THREE.Vector3().copy(a.off).applyMatrix4(a.obj.matrixWorld);
-    this.pos.copy(wp).y -= 3.2;
+    wp.y -= 3.2;
+    // 取りつく瞬間は、短い時間で飛び込む
+    this.latchT += dt;
+    const k = clamp(this.latchT / P.LATCH_TIME, 0, 1);
+    this.pos.lerpVectors(this.latchFrom, wp, k * (2 - k));
     this.vel.set(0, 0, 0);
     this.grounded = false;
     if (G.state !== 'battle') return;
-    // 回避か、下に倒すと離れる。それ以外は自動でブレードを突き刺し続ける
-    if (input.consume('dodge') || ax.y < -0.7) { this.unlatch(false); return; }
-    if (this.pileCd <= 0) {
+    // ブーストか、下に倒すと離れる。それ以外は自動でブレードを突き刺し続ける
+    if (input.consume('boost') || ax.y < -0.7) { this.unlatch(false); return; }
+    if (k >= 1 && this.pileCd <= 0) {
       this.pileCd = P.PILE_CD;
       this.pile.position.y = this.pile.userData.base - 1.3;
       G.onPile(a);
@@ -409,14 +450,20 @@ export class Player {
     const d = Math.hypot(dx, dz);
     if (d < r && d > 0.001) { this.pos.x = c.x + dx / d * r; this.pos.z = c.z + dz / d * r; }
   }
-  pushOutSphere(c, r) {
+  pushOutSphere(c, r, root, dt) {
     const p = this.center;
     const d = p.distanceTo(c);
     if (d < r && d > 0.001) {
       const push = new THREE.Vector3().subVectors(p, c).multiplyScalar((r - d) / d);
       push.y = Math.max(push.y, 0);
       this.pos.add(push);
-      if (push.y > 0 && this.vel.y < 0) { this.vel.y = 0; this.grounded = true; this.airT = 0; }
+      if (push.y > 0 && this.vel.y < 0) { 
+        this.vel.y = 0; this.grounded = true; this.airT = 0;
+        // ボスの上に乗ったら、外側へ滑り落ちる（上に居座れないように）
+        const ox = this.pos.x - root.x, oz = this.pos.z - root.z, l = Math.hypot(ox, oz);
+        const k = P.SLIDE_SPEED * dt / Math.max(l, 0.01);
+        if (l > 0.01) { this.pos.x += ox * k; this.pos.z += oz * k; } else this.pos.x += P.SLIDE_SPEED * dt;
+      }
     }
   }
 
@@ -463,6 +510,7 @@ export class Player {
 }
 
 // 三人称カメラ。自機の後ろから、自機とロック先の両方が入るように向ける
+const MAX_LOOK_UP = 0.46;   // 約 26 度
 export class CameraRig {
   constructor(camera) {
     this.camera = camera;
@@ -474,7 +522,9 @@ export class CameraRig {
     this.dir = new THREE.Vector3();
     this.right = new THREE.Vector3();
     this.look = new THREE.Vector3();
+    this.aimAt = new THREE.Vector3();
     this.shake = 0;
+    this.elev = 0;
     this.fov = 70;
   }
   // すぐにその向きへ置く（戦闘の始め）
@@ -482,20 +532,28 @@ export class CameraRig {
     this.yaw = Math.atan2(lockPoint.x - player.pos.x, lockPoint.z - player.pos.z);
     this.look.copy(lockPoint);
     this.snapped = false;
+    this.elev = 0;
   }
   update(dt, input, player, G) {
     const lp = G.lock.point;
     const hd = Math.hypot(lp.x - player.pos.x, lp.z - player.pos.z);
-    const wantYaw = hd > 1 ? Math.atan2(lp.x - player.pos.x, lp.z - player.pos.z) : this.yaw;
+    // ロック先より高い所にいるほど（elev）、カメラを後ろ上へ回して、自機とその下のボスを一緒に写す
+    const elev = player.latched ? 0 : Math.max(0, Math.atan2(player.pos.y + 4.2 - lp.y, Math.max(hd, 1)) - 0.1);
+    this.elev = damp(this.elev, Math.min(elev, 1.25) * 0.85, 6, dt);
+    // 真上では向きが定まらないので、向きを保つ
+    const wantYaw = hd > (elev > 0.8 ? 8 : 1) ? Math.atan2(lp.x - player.pos.x, lp.z - player.pos.z) : this.yaw;
     this.yaw = approachAngle(this.yaw, wantYaw, dt * 5 * Math.PI);
     // 近いほど少し下がって低く構え、巨体を見上げる
     const near = clamp(1 - hd / 60, 0, 1);
-    const targetDist = player.latched ? 11 : 13.5 + near * 3;
+    const targetDist = player.latched ? 14 : 14.5 + near * 4;
     this.dist = damp(this.dist, targetDist, 5, dt);
-    this.height = damp(this.height, player.latched ? 4.6 : 5 - near * 1.8, 5, dt);
+    // ロック先が高いほどカメラを低く構える（見上げても自機が画面の下に切れないように）
+    const rise = clamp(Math.atan2(lp.y - player.pos.y - 4.2, Math.max(hd, 1)), 0, 0.8) / 0.8;
+    this.height = damp(this.height, player.latched ? 4.6 : 5 - Math.max(near * 1.8, rise * 3.2), 5, dt);
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     this.right.set(-fz, 0, fx);
-    const want = new THREE.Vector3(player.pos.x - fx * this.dist, player.pos.y + this.height, player.pos.z - fz * this.dist)
+    const back = this.dist * Math.cos(this.elev), up = this.height * Math.cos(this.elev) + this.dist * Math.sin(this.elev);
+    const want = new THREE.Vector3(player.pos.x - fx * back, player.pos.y + up, player.pos.z - fz * back)
       .addScaledVector(this.right, 1.6);
     // ボスの体にカメラがめり込まないよう、当たり判定の外へ押し出す
     if (G.boss) for (let k = 0; k < 2; k++) for (const h of G.boss.hittables()) {
@@ -520,7 +578,11 @@ export class CameraRig {
     this.look.x = damp(this.look.x, lookT.x, 8, dt);
     this.look.y = damp(this.look.y, lookT.y, 6, dt);
     this.look.z = damp(this.look.z, lookT.z, 8, dt);
-    this.dir.subVectors(this.look, this.pos).normalize();
+    // 見上げる角度の上限。これより上を向くと自機が画面から外れる
+    this.aimAt.copy(this.look);
+    const lh = Math.hypot(this.look.x - this.pos.x, this.look.z - this.pos.z);
+    this.aimAt.y = Math.min(this.aimAt.y, this.pos.y + lh * Math.tan(MAX_LOOK_UP));
+    this.dir.subVectors(this.aimAt, this.pos).normalize();
     this.pitch = Math.asin(clamp(this.dir.y, -1, 1));
     // 画面の揺れ（trauma の 2 乗で揺らし、約 1 秒で収まる）
     this.shake = Math.max(0, this.shake - dt * 1.1);
@@ -530,7 +592,7 @@ export class CameraRig {
     this.camera.position.x += Math.sin(t * 1.1) * k * 1.4;
     this.camera.position.y += Math.sin(t * 1.7 + 1) * k * 1.2;
     this.camera.position.z += Math.sin(t * 1.3 + 2) * k * 1.4;
-    this.camera.lookAt(this.look);
+    this.camera.lookAt(this.aimAt);
     this.camera.rotation.z += Math.sin(t * 0.9) * k * 0.05;
     // 縦長の画面では広めに写す
     const portrait = this.camera.aspect < 1;

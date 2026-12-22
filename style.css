@@ -133,8 +133,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #touch { display: none; }
 .tbtn { pointer-events: auto; position: absolute; font: inherit; font-weight: 700; color: #fff; letter-spacing: .1em;
   background: rgba(20,30,40,.45); border: 2px solid rgba(160,230,255,.7); border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none; }
-#btnDodge { right: max(22px, env(safe-area-inset-right)); bottom: 90px; width: 96px; height: 96px; font-size: 18px; }
-#btnDodge:active { background: rgba(120,220,255,.45); }
+#btnBoost { right: max(22px, env(safe-area-inset-right)); bottom: 90px; width: 96px; height: 96px; font-size: 18px; }
+#btnBoost:active { background: rgba(120,220,255,.45); }
 #btnPause { right: 18px; top: 52px; width: 44px; height: 44px; font-size: 14px; border-radius: 10px; display: none; }
 #stickBase { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35);
   background: rgba(0,0,0,.18); opacity: 0; transition: opacity .1s; pointer-events: none; }

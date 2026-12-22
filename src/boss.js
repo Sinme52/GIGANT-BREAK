@@ -3,6 +3,11 @@ import { Hittable } from './combat.js';
 import { group, rand, pick, hdist, yawTo, approachAngle } from './util.js';
 import { P } from './player.js';
 
+// ボスの大きさ。モデル（blender/ で作った寸法）に掛ける倍率。
+// ボスの体に付くもの（部品・当たり判定）は自動で大きくなる。間合い・予告の円・移動の速さなど、
+// 世界の座標で書く値は、各ボスの中で this.S を掛けて合わせる。
+export const BOSS_SCALE = 1.75;
+
 // ボスの部位。メッシュの材質は部位ごとに複製し、被弾で光らせたり、壊れたら黒くしたりする。
 export class Part extends Hittable {
   constructor(boss, o) {
@@ -32,7 +37,10 @@ export class Boss {
     this.def = def;
     this.name = def.name;
     this.radioColor = def.radioColor ?? '#ffb060';
+    this.S = BOSS_SCALE;
     this.root = group(G.scene);
+    this.root.scale.setScalar(this.S);
+    this.height = (def.height ?? 20) * this.S;   // 背の高さ。自機が上へ飛ぶ高さの基準
     this.parts = [];
     this.extra = [];   // シールドなど、部位一覧に出さない標的
     this.minions = [];
@@ -115,8 +123,8 @@ export class Boss {
       m.userData.baseEmissive.setRGB(0.15, 0.03, 0);
     }
     for (const c of part.colliders) {
-      G.fx.explosion(c.wp, 1.4);
-      G.fx.debrisBurst(c.wp, 6, 16, 1.4);
+      G.fx.explosion(c.wp, 2.1);
+      G.fx.debrisBurst(c.wp, 6, 22, 2.2);
     }
     G.sound.play('break');
     G.addShake(0.6);
@@ -158,7 +166,7 @@ export class Boss {
   canLatch(player) {
     if (!this.down || this.dead || !this.coreAnchor) return null;
     const wp = new THREE.Vector3().setFromMatrixPosition(this.coreAnchor.matrixWorld);
-    return wp.distanceTo(player.center) < P.LATCH_RANGE ? this.latchAnchor() : null;
+    return wp.distanceTo(player.center) < P.LATCH_RANGE * this.S ? this.latchAnchor() : null;
   }
 
   die() {
@@ -184,7 +192,7 @@ export class Boss {
       for (const m of p.meshes) m.material.emissive.copy(m.userData.baseEmissive).addScalar(p.flash * 0.6);
       if (p.broken) {
         p.smokeT -= dt;
-        if (p.smokeT <= 0) { p.smokeT = 0.12; G.fx.smoke(p.colliders[0].wp, 3, 0x2a2420, 1.6); if (Math.random() < 0.15) G.fx.sparks(p.colliders[0].wp, 0xffa040, 3, 10); }
+        if (p.smokeT <= 0) { p.smokeT = 0.12; G.fx.smoke(p.colliders[0].wp, 4.5, 0x2a2420, 1.6); if (Math.random() < 0.15) G.fx.sparks(p.colliders[0].wp, 0xffa040, 3, 10); }
       }
     }
     for (const e of this.extra) { e.updateWorld?.(); if (e.active) this._hits.push(e); }
@@ -211,17 +219,18 @@ export class Boss {
 
   dying(dt) {
     const G = this.G;
+    const S = this.S;
     if (Math.random() < dt * 9 && this.deadT < 3.2) {
-      const p = pick(this.parts).colliders[0].wp.clone().add(new THREE.Vector3(rand(-3, 3), rand(-2, 3), rand(-3, 3)));
-      G.fx.explosion(p, rand(0.8, 1.8));
+      const p = pick(this.parts).colliders[0].wp.clone().add(new THREE.Vector3(rand(-3, 3), rand(-2, 3), rand(-3, 3)).multiplyScalar(S));
+      G.fx.explosion(p, rand(1.2, 2.7));
       G.sound.play('explode', 0.8);
       G.addShake(0.25);
     }
     if (this.deadT > 3.2 && !this.finalBoom) {
       this.finalBoom = true;
       const c = this.core.colliders[0].wp;
-      for (let i = 0; i < 6; i++) G.fx.explosion(c.clone().add(new THREE.Vector3(rand(-6, 6), rand(-4, 6), rand(-6, 6))), 3);
-      G.fx.debrisBurst(c, 30, 30, 2.5);
+      for (let i = 0; i < 6; i++) G.fx.explosion(c.clone().add(new THREE.Vector3(rand(-6, 6), rand(-4, 6), rand(-6, 6)).multiplyScalar(S)), 4.5);
+      G.fx.debrisBurst(c, 30, 40, 4);
       G.sound.play('break');
       G.addShake(1);
     }
