@@ -189,7 +189,7 @@ export class UI {
   title(onStart, onGallery) {
     this.screen(`
       <div class="panel title">
-        <h1 class="logo"><img src="art/title-logo.webp" width="1200" height="579" alt="GIGANT BREAK"></h1>
+        <h1 class="logo"><img src="art/title-logo.webp" width="1200" height="589" alt="GIGANT BREAK"></h1>
         <div class="sub">巨機討伐 ― 試作版</div>
         <p class="lead">砂漠に現れる巨大ロボを、一体ずつ狩る。<br>部位を壊して崩し、倒れたら弱点に取りついて止めを刺せ。</p>
         <button id="btnStart" class="btn primary">出撃</button>
