@@ -1,0 +1,5 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-certificate-errors']});
+const p=await b.newPage({viewport:{width:390,height:780}});p.on('console',m=>m.type()=='error'&&console.log(m.text()));p.on('pageerror',e=>console.log(e.message));
+await p.goto('http://localhost:8124/index.html');await p.waitForFunction('window.ready',null,{timeout:60000}).catch(e=>console.log('timeout'));await p.waitForTimeout(1500);await p.screenshot({path:'/tmp/e0.png'});
+await p.click('#who button:nth-child(3)');await p.waitForSelector('main.cmp',{timeout:60000});await p.click('#lights button:nth-child(2)');await p.waitForTimeout(2500);const q=await p.locator('#wipe i').boundingBox();await p.mouse.move(q.x+22,q.y+22);await p.mouse.down();await p.mouse.move(q.x+80,q.y+22,{steps:3});await p.mouse.up();await p.waitForTimeout(1500);await p.screenshot({path:'/tmp/e1.png'});console.log('cut',await p.getAttribute('#wipe','aria-valuenow'));
+await p.click('#who button:nth-child(2)');await p.waitForTimeout(1500);await p.screenshot({path:'/tmp/e2.png'});await b.close()})()

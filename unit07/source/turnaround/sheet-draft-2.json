@@ -1,0 +1,31 @@
+{
+  "kind": "edit",
+  "prompt": "IMAGE 1 is the full illustration, IMAGE 2 is a close-up of the giant robot in it, IMAGE 3 is a close-up of its gun. The robot is seen from behind at a three-quarter low angle. Draw THIS EXACT ROBOT as a clean orthographic three-view turnaround sheet for 3D modeling: LEFT = front view, CENTER = left side profile (robot faces left), RIGHT = back view. Same scale, same height, feet on one common ground line, no perspective.\nNeutral standing A-pose: feet flat and slightly apart, arms hanging straight and held clearly away from the torso, hands closed in fists, EMPTY hands: do NOT draw the gun.\nDesign to keep exactly from the reference: super heavy, wide, squat war machine. HEADLESS: no head, the top of the broad barrel-shaped torso is a flat round armored hatch disc with radial panel lines and bolts. Off-white worn plating with chips, rivets and grime over dark gunmetal mechanical frame. One diagonal orange stripe on the upper back, two square grille vents on the upper back right side. Two big cylindrical jet thrusters mounted side by side on the lower back, tilted backward and down, ribbed metal, glowing orange nozzles; two small off-white boxes and cables between them. Huge angular shoulder armor: on the robot's LEFT shoulder (left side in the back view) dark grey with white stenciled number \"07\" and orange edges; on the robot's RIGHT shoulder (right side in the back view) orange with a white diagonal stripe and a grille vent. Antennas: a thick sensor mast with thin rod on the robot's left behind the shoulder, thin antenna on the right. Exposed round elbow joints, chunky off-white armored forearms, dark mechanical fists. Thick off-white thigh armor with small orange marks, round knee joints, massive boxy lower legs flaring toward the bottom with a diagonal orange stripe, small box pods on the outer calves, dark vents at the back of the calves, big heavy armored feet.\nFront view (not visible in the reference, design it consistently): the same hatch disc on top, armored sloped chest with a narrow horizontal amber sensor slit set into the upper chest as its \"eye\", panel lines, orange accent stripe, dark abdomen mechanics and cables, no thrusters visible from the front.\nThe three views must agree with each other in every part, height and proportion. Whole body including antennas and feet fully inside the frame with margin. Plain flat light-grey background, even neutral lighting, no smoke, no fire plume, no shadows, no text except the \"07\" on the shoulder.",
+  "input_images": [
+    "(元の背面イラスト)",
+    "crop_robot.png",
+    "crop_gun.png"
+  ],
+  "model": "gpt-image-2.5-sunburst",
+  "quality": "medium",
+  "complexity": null,
+  "size": "2048x1152",
+  "output_format": "png",
+  "background": null,
+  "created_at": "2026-12-22T01:34:34",
+  "request_id": "req_6efb1cd0d7c1467eb00d333d459177c0",
+  "elapsed_sec": 22.9,
+  "usage": {
+    "input_tokens": 8700,
+    "input_tokens_details": {
+      "image_tokens": 7552,
+      "text_tokens": 1148
+    },
+    "output_tokens": 733,
+    "output_tokens_details": {
+      "image_tokens": 733,
+      "text_tokens": 0
+    },
+    "total_tokens": 9433
+  }
+}

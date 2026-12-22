@@ -1,0 +1,36 @@
+{
+ "id": "01a29b69-feaf-7436-82ba-f8ef8b5f7914",
+ "type": "retexture",
+ "name": "",
+ "art_style": "realistic",
+ "object_prompt": "",
+ "style_prompt": "",
+ "negative_prompt": "",
+ "texture_prompt": "",
+ "texture_image_url": "",
+ "text_style_prompt": "Weathered giant mecha cannon, hand-painted anime concept-art look. Worn dark warm gunmetal steel with brownish grime, fine panel lines, rivets, chipped paint, scratches and bare-metal edge wear. Side panel near the receiver painted worn orange with one off-white diagonal stripe. Black rubber grip and cables. Amber glass lens on the scope front. No text.",
+ "image_style_url": "",
+ "status": "SUCCEEDED",
+ "created_at": 1797903748023,
+ "progress": 100,
+ "started_at": 1797903748035,
+ "finished_at": 1797903788348,
+ "expires_at": 1798162988348,
+ "task_error": null,
+ "model_url": "(期限つきリンクのため省略)",
+ "model_urls": {
+  "glb": "(期限つきリンクのため省略)"
+ },
+ "thumbnail_url": "(期限つきリンクのため省略)",
+ "texture_urls": [
+  {
+   "base_color": "(期限つきリンクのため省略)",
+   "metallic": "(期限つきリンクのため省略)",
+   "roughness": "(期限つきリンクのため省略)",
+   "normal": "(期限つきリンクのため省略)"
+  }
+ ],
+ "hd_texture": true,
+ "texture_resolution": "4k",
+ "consumed_credits": 10
+}

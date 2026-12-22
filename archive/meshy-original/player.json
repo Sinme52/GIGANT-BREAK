@@ -1,0 +1,8 @@
+{
+ "type": "multi-image-to-3d",
+ "created_at": 1797907396412,
+ "consumed_credits": 30,
+ "texture_prompt": "slim humanoid mecha, warm grey armor plates, black inner frame, glowing cyan lines, weathered paint",
+ "hd_texture": true,
+ "texture_resolution": "4k"
+}

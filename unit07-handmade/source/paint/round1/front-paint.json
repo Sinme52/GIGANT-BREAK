@@ -1,0 +1,30 @@
+{
+  "kind": "edit",
+  "prompt": "IMAGE 1 is an orthographic render of a 3D robot model. IMAGE 2 is only a paint-style reference: the same robot drawn by a concept artist.\nRepaint IMAGE 1 as a richly detailed hand-painted texture pass in the style of IMAGE 2. KEEP THE GEOMETRY OF IMAGE 1 PIXEL-EXACT: same silhouette, same position and size of every part, panel, bolt, hatch, stripe and number, same framing and same plain light grey background. Do not move, add, remove or reshape parts. Only the surface paint gets richer: worn off-white armor with crisp paint chips showing dark metal, scratches, fine panel lines, edge wear, thin rain streaks and grime around bolts and in recesses; dark gunmetal machinery with brushed steel highlights, oil stains and slight rust; orange stripes slightly scuffed. Flat, even, neutral lighting with no cast shadows and no strong directional light. Sharp and clean, no blur, no glow, no text other than what is already there.",
+  "input_images": [
+    "v/front_flat.png",
+    "front1.png"
+  ],
+  "model": "gpt-image-2.5-sunburst",
+  "quality": "medium",
+  "complexity": null,
+  "size": "1664x2304",
+  "output_format": "png",
+  "background": null,
+  "created_at": "2026-12-22T03:50:11",
+  "request_id": "req_bbf03289510e4f1eab35a35cbde8bf1f",
+  "elapsed_sec": 23.3,
+  "usage": {
+    "input_tokens": 3049,
+    "input_tokens_details": {
+      "image_tokens": 2814,
+      "text_tokens": 235
+    },
+    "output_tokens": 596,
+    "output_tokens_details": {
+      "image_tokens": 596,
+      "text_tokens": 0
+    },
+    "total_tokens": 3645
+  }
+}

@@ -1,0 +1,8 @@
+{
+ "type": "multi-image-to-3d",
+ "created_at": 1797907410962,
+ "consumed_credits": 30,
+ "texture_prompt": "knight humanoid robot, chipped white armor with purple panels, torn purple cape, glowing cyan sword and wing strips",
+ "hd_texture": true,
+ "texture_resolution": "4k"
+}

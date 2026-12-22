@@ -1,0 +1,44 @@
+{
+ "id": "01a29b64-98df-70f1-ad8a-c8871c929a31",
+ "type": "multi-image-to-3d",
+ "name": "",
+ "art_style": "",
+ "object_prompt": "",
+ "style_prompt": "",
+ "negative_prompt": "",
+ "texture_prompt": "",
+ "texture_image_url": "",
+ "text_style_prompt": "",
+ "image_style_url": "",
+ "status": "SUCCEEDED",
+ "created_at": 1797903394774,
+ "progress": 100,
+ "started_at": 1797903394789,
+ "finished_at": 1797903611408,
+ "expires_at": 1798162811408,
+ "task_error": null,
+ "model_url": "(期限つきリンクのため省略)",
+ "model_urls": {
+  "glb": "(期限つきリンクのため省略)"
+ },
+ "thumbnail_url": "(期限つきリンクのため省略)",
+ "thumbnail_urls": {
+  "back": "(期限つきリンクのため省略)",
+  "front": "(期限つきリンクのため省略)",
+  "left": "(期限つきリンクのため省略)",
+  "right": "(期限つきリンクのため省略)"
+ },
+ "texture_urls": [
+  {
+   "base_color": "(期限つきリンクのため省略)",
+   "metallic": "(期限つきリンクのため省略)",
+   "roughness": "(期限つきリンクのため省略)",
+   "normal": "(期限つきリンクのため省略)"
+  }
+ ],
+ "ultra_mode": true,
+ "geometry_resolution": "4k",
+ "hd_texture": true,
+ "texture_resolution": "4k",
+ "consumed_credits": 35
+}

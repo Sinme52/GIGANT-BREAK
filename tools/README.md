@@ -29,7 +29,7 @@ VIEWS_SIDE=right tools/cmp.sh vesper /mnt/project-files/concept-art/bosses/vespe
 PXU=0.0196 GROUND=1040 tools/model_all.sh borg /home/user/hm/borg     # ボルグ
 PXU=0.0138 GROUND=1380 tools/model_all.sh vesper /home/user/hm/vesper  # ヴェスパー
 PXU=0.0205 GROUND=1100 tools/model_all.sh maestro /home/user/hm/maestro # マエストロ
-PXU=0.0059 GROUND=1095 tools/model_all.sh player /home/user/hm/player  # 自機
+AO_LOCAL=1 PXU=0.0059 GROUND=1095 tools/model_all.sh player /home/user/hm/player  # 自機（AO_LOCAL=1: 陰を部品ごとに焼き、腕の影が腰に残らないようにする）
 ```
 形を変えずに色や画風（`blender/hm/hm_tex.py` の STYLE、`blender/hm/style_<name>.txt`）だけ直すときは
 `tools/repaint.sh <name> <同じ作業フォルダ>`（約8分）。描き込みは gpt-image スキルを使う。手順の中身は `blender/hm/README.md`。
@@ -51,5 +51,10 @@ node tools/test/look_maestro.js /tmp/g  # マエストロの横・前・指揮�
 
 ## 軽くしてから入れる（必須）
 `models/*.glb` は形のデータを meshopt で圧縮して置く（約半分になる。src/models.js が MeshoptDecoder で読む）。
-塗りまで通した直後の glb を `node /tmp/gt/pack.mjs models/<name>.glb models/<name>.glb` で圧縮してからコミットする（準備は pack.mjs の先頭）。
+塗りまで通した直後の glb を `cd /tmp/gt && node pack.mjs <repo>/models/<name>.glb <同じ場所>` で圧縮してからコミットする（準備は pack.mjs の先頭）。
 圧縮した glb は Blender で読めないことがあるので、turn.py や cmp.sh で見比べるのは圧縮する前に。
+
+## 三面図と重ねて見る（どの機体でも。いまは自機の枠だけ）
+`blender -b -P tools/refview2.py -- player /tmp/v front,side,back build`（build はその場で組む。圧縮前の .glb も渡せる）
+`python3 tools/overlay.py /mnt/project-files/concept-art/player/player /tmp/v /tmp/v.jpg` 赤=三面図だけ、青=モデルだけ、輪郭の重なり（IoU）も出す。
+自機の関節を変えたら、blender/player.py の js_consts() が出す値を src/player.js に写す。

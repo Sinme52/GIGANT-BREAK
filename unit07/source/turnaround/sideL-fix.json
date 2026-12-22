@@ -1,0 +1,31 @@
+{
+  "kind": "edit",
+  "prompt": "IMAGE 1 is a mirrored side profile that must become the LEFT side profile of a robot (robot faces left). IMAGE 2 is its front view, IMAGE 3 its back view. Keep IMAGE 1 exactly: same robot, position, scale, outline, pose, armor, line quality, plain flat grey background. The diagonal orange stripe on the lower leg must be removed and replaced by a plain horizontal orange band of the same thickness, wrapping the lower leg at the height where the stripes in IMAGE 2 and IMAGE 3 reach the OUTER edge of the shin (about the lower end of the small box pod). Remove the thin ground line. Also recolor the shoulder armor to match the robot's LEFT shoulder, the one marked 07 in IMAGE 2 and IMAGE 3: the outward face seen here is orange along the outer rim with worn dark grey plating toward the front and back edges and a small dark vent, no white stripe. No text in this view.",
+  "input_images": [
+    "left0.png",
+    "front0.png",
+    "back0.png"
+  ],
+  "model": "gpt-image-2.5-sunburst",
+  "quality": "medium",
+  "complexity": null,
+  "size": "1152x1152",
+  "output_format": "png",
+  "background": null,
+  "created_at": "2026-12-22T01:35:55",
+  "request_id": "req_21bc807f5f6f49829fd154ffff85734b",
+  "elapsed_sec": 14.8,
+  "usage": {
+    "input_tokens": 4122,
+    "input_tokens_details": {
+      "image_tokens": 3888,
+      "text_tokens": 234
+    },
+    "output_tokens": 480,
+    "output_tokens_details": {
+      "image_tokens": 480,
+      "text_tokens": 0
+    },
+    "total_tokens": 4602
+  }
+}
