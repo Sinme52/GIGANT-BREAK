@@ -25,6 +25,7 @@
 | <img src="snapshots/player-08.jpg" width="160"> | [08-handmade.glb](player/08-handmade.glb)（6.2MB） | 手作り版 | `98e3aad` |
 | <img src="snapshots/player-09.jpg" width="160"> | [09-handmade-side.glb](player/09-handmade-side.glb)（3.5MB） | 手作り版の横の形を直した版 | `b4a2e1a` |
 | <img src="snapshots/player-09b.jpg" width="160"> | [09b-handmade-side-uncompressed.glb](player/09b-handmade-side-uncompressed.glb)（5.4MB） | 09 と同じ形の圧縮前（Blender で開ける） | ― |
+| <img src="snapshots/player-10.jpg" width="160"> | [10-rebuild.glb](player/10-rebuild.glb)（3.9MB） | 三面図の画素から全身を組み直した版 | `24a5d65` |
 
 ## ボルグ
 
