@@ -54,3 +54,8 @@ node tools/test/look_maestro.js /tmp/g  # マエストロの横・前・指揮�
 `models/*.glb` は形のデータを meshopt で圧縮して置く（約半分になる。src/models.js が MeshoptDecoder で読む）。
 塗りまで通した直後の glb を `node /tmp/gt/pack.mjs models/<name>.glb models/<name>.glb` で圧縮してからコミットする（準備は pack.mjs の先頭）。
 圧縮した glb は Blender で読めないことがあるので、turn.py や cmp.sh で見比べるのは圧縮する前に。
+
+## 三面図と重ねて見る（どの機体でも。いまは自機の枠だけ）
+`blender -b -P tools/refview2.py -- player /tmp/v front,side,back build`（build はその場で組む。圧縮前の .glb も渡せる）
+`python3 tools/overlay.py /mnt/project-files/concept-art/player/player /tmp/v /tmp/v.jpg` 赤=三面図だけ、青=モデルだけ、輪郭の重なり（IoU）も出す。
+自機の関節を変えたら、blender/player.py の js_consts() が出す値を src/player.js に写す。

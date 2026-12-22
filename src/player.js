@@ -38,8 +38,11 @@ export const P = {
   HOP_MAX_V: 38,        // 高い所の部位へ跳び上がる速さの上限
 };
 
-// 立ち姿の股・膝・足首の前後の曲げ（blender/player.py の LEG_BEND と同じ。側面図の膝の曲がり）
-const LEG_BEND = [-0.12, 0.26, -0.14];
+// 立ち姿の股・膝・足首の角度（左脚。右は y と z の符号が逆）。blender/player.py の js_consts() が書き出す値（三面図の立ち姿）
+const LEG_REST = { hip: [0.190, -0.069, 0.346], knee: [-0.134, 0.017, -0.224], ankle: [-0.067, 0, -0.129] };
+const restRot = (o, r, s) => o.rotation.set(r[0], s * r[1], s * r[2]);
+// 部品が左右で分かれていれば左右の名前で、なければ共通の名前で付ける（Meshy 版は共通）
+const attachSide = (g, base, s) => attach(g, hasPiece(`${base}_${s > 0 ? 'L' : 'R'}`) ? `${base}_${s > 0 ? 'L' : 'R'}` : base);
 
 export class Player {
   constructor(G) {
@@ -88,24 +91,23 @@ export class Player {
     // 腰（左右の推進器ごと）
     const pelvis = this.pelvis = group(body, 0, 3.69, 0);
     attach(pelvis, 'pl_pelvis');
-    // 脚（少し開いた立ち姿）
+    // 脚（三面図の立ち姿。寸法は blender/player.py の関節と同じ）
     this.legs = [];
     for (const s of [-1, 1]) {
-      // 寸法は blender/player.py の関節と同じ（三面図 1 画素 = 0.0059）
-      const hip = group(body, s * 0.507, 3.245, -0.177);
-      hip.rotation.z = s * 0.24;
-      attach(hip, 'pl_thigh');
-      const knee = group(hip, 0, -0.572, -0.03);
-      attach(knee, 'pl_shin');
+      const hip = group(body, s * 0.625, 3.257, -0.106);
+      restRot(hip, LEG_REST.hip, s);
+      attachSide(hip, 'pl_thigh', s);
+      const knee = group(hip, 0, -0.565, 0);
+      restRot(knee, LEG_REST.knee, s);
+      attachSide(knee, 'pl_shin', s);
       // 足は水平に戻す
-      const ankle = group(knee, 0, -1.62, -0.118);
-      ankle.rotation.z = -s * 0.24;
-      ankle.rotation.x = LEG_BEND[2];
-      if (hasPiece('pl_foot')) attach(ankle, 'pl_foot');   // Meshy 版（?models=meshy）には足の部品がない
+      const ankle = group(knee, 0, -1.789, 0);
+      restRot(ankle, LEG_REST.ankle, s);
+      if (hasPiece('pl_foot') || hasPiece('pl_foot_L')) attachSide(ankle, 'pl_foot', s);   // Meshy 版（?models=meshy）には足の部品がない
       // かかとの噴射
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.2, 8), glow(0x60a8ff, 0.8));
       flame.rotation.x = Math.PI;
-      flame.position.set(0, -1.72, -0.3);
+      flame.position.set(0, -1.36, -0.42);
       ankle.add(flame);
       this.legs.push({ hip, knee, flame });
     }
@@ -114,16 +116,16 @@ export class Player {
     attach(torso, 'pl_torso');
     const head = group(torso, 0, 1.09, 0.236);
     attach(head, 'pl_head');
-    attach(group(torso, 0.649, 0.885, -0.118), 'pl_shoulder_L');
-    attach(group(torso, -0.649, 0.885, -0.118), 'pl_shoulder_R');
+    attach(group(torso, 0.767, 0.855, -0.059), 'pl_shoulder_L');
+    attach(group(torso, -0.767, 0.855, -0.059), 'pl_shoulder_R');
     // 腰の推進器の炎（回避のときに噴く）と、推進器の上から出るミサイル。
-    // 推進器の噴射口は後ろ下を向く（blender/player.py の推進器と同じ位置。側面図の向き）
+    // 推進器の噴射口は後ろ下を向く（blender/player.py の POD_N と同じ位置。側面図の向き）
     this.backFlames = [];
     this.podMuzzles = [];
-    const tilt = 0.273;
+    const tilt = 0.131;
     for (const s of [-1, 1]) {
       const f = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.0, 10), glow(0x60a8ff, 0.85));
-      f.position.set(s * 0.826, -0.38 - 1.0 * Math.sin(tilt), -1.24 - 1.0 * Math.cos(tilt));
+      f.position.set(s * 1.059, -0.171 - 1.0 * Math.sin(tilt), -1.097 - 1.0 * Math.cos(tilt));
       f.rotation.x = -(Math.PI / 2 + tilt);
       pelvis.add(f);
       this.backFlames.push(f);
@@ -132,19 +134,19 @@ export class Player {
     this.podMuzzle = this.podMuzzles[0];
     this.missileSide = 0;
     // 右腕とライフル（肩→肘。ゲームでは前へ構える）
-    const armR = this.armR = group(torso, -0.708, 0.855, -0.118);
-    attach(armR, 'pl_uarm');
-    const elR = this.elbowR = group(armR, 0, -0.885, 0);
+    const armR = this.armR = group(torso, -0.826, 0.796, -0.059);
+    attachSide(armR, 'pl_uarm', -1);
+    const elR = this.elbowR = group(armR, 0, hasPiece('pl_uarm_R') ? -0.780 : -0.885, 0);
     attach(elR, 'pl_forearmR');
-    this.muzzle = group(elR, 0, -3.3, 0.236);
+    this.muzzle = group(elR, 0, -3.52, 0);
     // 左腕とブレード（とどめはこのブレードを突き刺す）
-    const armL = this.armL = group(torso, 0.708, 0.855, -0.118);
-    attach(armL, 'pl_uarm');
-    const elL = this.elbowL = group(armL, 0, -0.885, 0);
+    const armL = this.armL = group(torso, 0.826, 0.796, -0.059);
+    attachSide(armL, 'pl_uarm', 1);
+    const elL = this.elbowL = group(armL, 0, hasPiece('pl_uarm_L') ? -0.739 : -0.885, 0);
     attach(elL, 'pl_forearmL');
     // ブレードは前腕の外側から斜め前へ張り出す。突き刺すときは刃の向きへ伸ばす
-    const mount = group(elL, 0.2, -0.177, 0);
-    mount.rotation.x = -0.4;
+    const mount = group(elL, 0.321, -0.332, -0.115);
+    mount.rotation.set(-0.118, 0.026, -0.214);
     this.pile = group(mount, 0, 0, 0);
     attach(this.pile, 'pl_blade');
     this.pile.userData.base = 0;
@@ -431,10 +433,10 @@ export class Player {
     this.body.rotation.z = damp(this.body.rotation.z, clamp(-sideV * 0.25, -0.4, 0.4), 10, dt);
     if (this.grounded && hs > 1) this.walkPhase += dt * hs * 0.55;
     const sw = this.grounded ? Math.sin(this.walkPhase) * clamp(hs / P.MAX_SPEED, 0, 1) * 0.7 : 0.3;
-    this.legs[0].hip.rotation.x = damp(this.legs[0].hip.rotation.x, LEG_BEND[0] + (this.grounded ? sw : -0.5), 12, dt);
-    this.legs[1].hip.rotation.x = damp(this.legs[1].hip.rotation.x, LEG_BEND[0] + (this.grounded ? -sw : -0.2), 12, dt);
-    this.legs[0].knee.rotation.x = damp(this.legs[0].knee.rotation.x, LEG_BEND[1] + (this.grounded ? Math.max(0, -sw) * 0.8 : 0.9), 12, dt);
-    this.legs[1].knee.rotation.x = damp(this.legs[1].knee.rotation.x, LEG_BEND[1] + (this.grounded ? Math.max(0, sw) * 0.8 : 0.5), 12, dt);
+    this.legs[0].hip.rotation.x = damp(this.legs[0].hip.rotation.x, LEG_REST.hip[0] + (this.grounded ? sw : -0.5), 12, dt);
+    this.legs[1].hip.rotation.x = damp(this.legs[1].hip.rotation.x, LEG_REST.hip[0] + (this.grounded ? -sw : -0.2), 12, dt);
+    this.legs[0].knee.rotation.x = damp(this.legs[0].knee.rotation.x, LEG_REST.knee[0] + (this.grounded ? Math.max(0, -sw) * 0.8 : 0.9), 12, dt);
+    this.legs[1].knee.rotation.x = damp(this.legs[1].knee.rotation.x, LEG_REST.knee[0] + (this.grounded ? Math.max(0, sw) * 0.8 : 0.5), 12, dt);
     const jets = this.hovering || this.dashT > 0 || (!this.grounded && !this.latched);
     const fl = 0.6 + Math.random() * 0.5;
     for (const l of this.legs) { l.flame.visible = jets; l.flame.scale.set(1, fl * (this.hovering ? 1.6 : 1), 1); }
