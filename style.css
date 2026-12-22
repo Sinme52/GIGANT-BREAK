@@ -165,12 +165,23 @@ body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; 
 
 /* ---- 図鑑 ---- */
 .gallery { position: absolute; inset: 0; display: grid; gap: 12px; pointer-events: none;
-  grid-template: "side view info" 1fr "side bar info" auto / 190px 1fr 290px;
+  grid-template: "side tabs info" auto "side view info" 1fr "side bar info" auto / 190px 1fr 290px;
   padding: 18px max(18px, env(safe-area-inset-right)) 18px max(18px, env(safe-area-inset-left)); }
 .gallery.noinfo { grid-template-columns: 190px 1fr 0; }
 .gallery.noinfo .gal-info { display: none; }
 .gal-stage { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; }
 .gal-stage:active { cursor: grabbing; }
+.gallery.art .gal-stage { background: #14181e; }
+.gal-stage img { position: absolute; display: block; max-width: none; visibility: hidden; pointer-events: none; -webkit-user-drag: none; }
+.gal-stage img.ready { visibility: visible; }
+.gal-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; opacity: .8; pointer-events: none; }
+.gallery.art .gal-btn, .gallery.art .gal-back, .gallery.art .gal-info { background: rgba(10,13,20,.9); }
+.gallery.art .gal-btn[aria-pressed=true] { background: rgba(84,98,124,.96); }
+.gallery.art .gal-caption { padding: 6px 10px; background: rgba(10,13,20,.9); }
+.gallery.art .for-model, .gallery:not(.art) .for-art, .gal-btn[hidden] { display: none; }
+.gal-tabs { grid-area: tabs; display: flex; justify-content: center; gap: 6px; z-index: 1; }
+.gal-caption { align-self: center; margin-right: 8px; font-size: 13px; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.gal-caption:empty { display: none; }
 .gal-side { grid-area: side; display: flex; flex-direction: column; gap: 10px; z-index: 1; min-height: 0; }
 .gal-side h2 { margin: 0; font-size: 22px; letter-spacing: .3em; text-shadow: 0 1px 4px #000; }
 .gal-list { display: flex; flex-direction: column; gap: 6px; }
@@ -186,6 +197,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; 
 .gal-name { font-size: 26px; font-weight: 900; letter-spacing: .08em; }
 .gal-title { font-size: 13px; opacity: .85; }
 .gal-size { font-size: 13px; margin-top: 8px; color: #ffe0a0; }
+.gal-size-note { font-size: 11px; opacity: .7; }
 .gal-info p { font-size: 14px; line-height: 1.7; margin: 8px 0; }
 .gal-help { font-size: 12px; opacity: .7; }
 .gal-help .sp, body.touch .gal-help .pc { display: none; }
@@ -206,7 +218,7 @@ body.touch .gal-help .sp { display: inline; }
 }
 /* 縦向き: 一覧を上、説明を下に置く */
 @media (max-aspect-ratio: 1/1) {
-  .gallery, .gallery.noinfo { grid-template: "side" auto "view" 1fr "bar" auto "info" auto / 1fr; }
+  .gallery, .gallery.noinfo { grid-template: "side" auto "tabs" auto "view" 1fr "bar" auto "info" auto / 1fr; }
   .gal-side { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .gal-list { flex-direction: row; flex-wrap: wrap; order: 3; width: 100%; }
   .gal-list .gal-btn { flex: 1 0 auto; }

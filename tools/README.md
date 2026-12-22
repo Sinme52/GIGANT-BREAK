@@ -66,3 +66,6 @@ python3 tools/fx_atlas.py <下絵のフォルダ> fx
 python3 -m http.server 8765 &
 node tools/test/fx.js borg mortar:66-74-82,cannon:46      # /tmp/gbfx に攻撃ごとのコマを撮る
 ```
+
+## 図鑑のコンセプト画を入れ替える
+`python3 tools/concept_art.py <元の絵のフォルダ>`（軽い webp にして art/ に書き出す。機体を足すときは中の一覧と src/gallery.js の NO_CONCEPT・RIGHT_SIDE も見る）

@@ -3,7 +3,7 @@ import { angleDiff, clamp, damp, TAU } from './util.js';
 import { Player } from './player.js';
 import { pickVariants } from './models.js';
 
-// 図鑑: 自機とボスのモデルを、回したり近づけたりして眺めるだけの画面。
+// 図鑑: 自機とボスのモデルを、回したり近づけたりして眺めるだけの画面。元になったコンセプト画と三面図も見られる。
 // 戦闘とは別の場面（scene）とカメラを持ち、機体はゲームと同じクラスで組み立てるので、
 // モデルや関節や大きさを直せば、そのままここにも出る。
 
@@ -19,6 +19,11 @@ const FOV = 32;
 const TURN = 0.3;              // 自動で回る速さ（毎秒ラジアン）
 const TILT = [-0.75, 1.4];     // 見下ろす・見上げる角度の範囲。下からのぞくと床は消える
 const ZOOM = [0.22, 1.5];      // 1 で全身がちょうど収まる
+// 見るものの種類。絵は art/<id>-<種類>.webp（tools/concept_art.py が書き出す）
+const MODES = [['model', 'モデル'], ['concept', 'コンセプト画'], ['sheet', '三面図']];
+const NO_CONCEPT = ['player'];           // 1枚絵のない機体
+const RIGHT_SIDE = ['vesper'];           // 三面図の横が右側面の機体（ほかは左側面）
+const ART_ZOOM = [1, 6];
 const FLOAT_GAP = 3;           // 浮いている機体と床のすき間（m）
 
 // ボスの動き（think）を戦闘なしで動かすための代役。音や煙などは何もしない
@@ -43,6 +48,10 @@ export class Gallery {
     this.idle = idleGame(this.scene);
     this.isOpen = false;
     this.auto = true;
+    this.mode = 'model';                 // いま出ている種類
+    this.wantMode = 'model';             // 選んだ種類。その機体に絵がなければ mode だけが変わる
+    this.infoOn = { model: true, art: false };   // 絵は広く見せたいので、説明は閉じておく
+    this.art = { zoom: 1, x: 0, y: 0, w: 1, h: 1 };
     this.goal = { yaw: 0.6, tilt: 0.12, zoom: 1, at: new THREE.Vector3() };
     this.cur = { yaw: 0.6, tilt: 0.12, zoom: 1, at: new THREE.Vector3() };
     addEventListener('resize', () => { if (this.isOpen) this.layout(); });
@@ -166,6 +175,7 @@ export class Gallery {
     const entry = this.entries.find((e) => e.info.id === id);
     if (!this.models.has(id)) this.models.set(id, this.build(entry));
     if (this.model) this.scene.remove(this.model.holder);
+    this.entry = entry;
     const m = this.model = this.models.get(id);
     this.scene.add(m.holder);
 
@@ -186,13 +196,13 @@ export class Gallery {
     this.el.name.textContent = i.name;
     this.el.name.style.color = i.color;
     this.el.title.textContent = i.title;
-    this.el.size.textContent = `全高 約${Math.round(m.height)}m（床の線は 5m おき）`;
+    this.el.size.textContent = `全高 約${Math.round(m.height)}m`;
     this.el.text.textContent = i.blurb;
     this.el.info.scrollTop = 0;
     this.fit();
-    this.layout();
-    Object.assign(this.cur, { zoom: 1 });
+    this.cur.zoom = 1;
     this.cur.at.copy(this.goal.at);
+    this.setMode(this.wantMode);
   }
 
   // 全身が入る位置に戻す（向きはそのまま）
@@ -209,16 +219,19 @@ export class Gallery {
     const G = this.G;
     G.ui.screen(`
       <div class="gallery">
-        <div class="gal-stage"></div>
+        <div class="gal-stage"><img alt="" draggable="false"><div class="gal-wait"></div></div>
         <div class="gal-side"><h2>図鑑</h2><div class="gal-list"></div><button class="btn gal-back">戻る</button></div>
+        <div class="gal-tabs"></div>
         <div class="gal-view"></div>
         <div class="gal-bar"></div>
-        <div class="gal-info"><div class="gal-name"></div><div class="gal-title"></div><div class="gal-size"></div><p></p>
-          <div class="gal-help"><span class="pc">ドラッグで回す / ホイールで拡大 / 右ドラッグで位置をずらす</span><span class="sp">なぞって回す / 2本指で拡大と移動</span></div></div>
+        <div class="gal-info"><div class="gal-name"></div><div class="gal-title"></div><div class="gal-size"></div><div class="gal-size-note for-model">床の線は 5m おき</div><p></p>
+          <div class="gal-help for-model"><span class="pc">ドラッグで回す / ホイールで拡大 / 右ドラッグで位置をずらす</span><span class="sp">なぞって回す / 2本指で拡大と移動</span></div>
+          <div class="gal-help for-art"><span class="pc">ホイールで拡大 / ドラッグで位置をずらす</span><span class="sp">2本指で拡大 / なぞって位置をずらす</span></div></div>
       </div>`);
     const $ = (q) => G.ui.el.screen.querySelector(q);
     this.el = {
       root: $('.gallery'), stage: $('.gal-stage'), list: $('.gal-list'), view: $('.gal-view'), bar: $('.gal-bar'),
+      tabs: $('.gal-tabs'), img: $('.gal-stage img'), wait: $('.gal-wait'),
       info: $('.gal-info'), name: $('.gal-name'), title: $('.gal-title'), size: $('.gal-size'), text: $('.gal-info p'),
     };
     const button = (parent, text, fn) => {
@@ -234,14 +247,26 @@ export class Gallery {
       b.dataset.id = info.id;
       b.style.setProperty('--c', info.color);
     }
-    for (const [label, yaw] of VIEWS) button(this.el.bar, label, () => { this.setAuto(false); this.turnTo(yaw); });
-    button(this.el.bar, '全身', () => { this.goal.tilt = 0.12; this.fit(); });
+    for (const [mode, label] of MODES) button(this.el.tabs, label, () => { G.sound.play('ui'); this.wantMode = mode; this.setMode(mode); }).dataset.mode = mode;
+    this.el.caption = document.createElement('div');
+    this.el.caption.className = 'gal-caption for-art';
+    this.el.bar.appendChild(this.el.caption);
+    for (const [label, yaw] of VIEWS) button(this.el.bar, label, () => { this.setAuto(false); this.turnTo(yaw); }).classList.add('for-model');
+    button(this.el.bar, '全身', () => { this.goal.tilt = 0.12; this.fit(); }).classList.add('for-model');
+    button(this.el.bar, '絵の全体', () => this.fitArt()).classList.add('for-art');
     this.el.auto = button(this.el.bar, '自動回転', () => this.setAuto(!this.auto));
-    this.el.infoBtn = button(this.el.bar, '説明', () => this.setInfo(!this.infoOn));
+    this.el.auto.classList.add('for-model');
+    this.el.infoBtn = button(this.el.bar, '説明', () => this.setInfo(!this.infoOn[this.kind]));
+    this.el.img.addEventListener('load', () => {
+      Object.assign(this.art, { w: this.el.img.naturalWidth, h: this.el.img.naturalHeight });
+      this.el.wait.textContent = '';
+      this.el.img.classList.add('ready');
+      this.fitArt();
+    });
+    this.el.img.addEventListener('error', () => { this.el.wait.textContent = '絵を読み込めませんでした'; });
     $('.gal-back').addEventListener('click', () => { G.sound.play('ui'); this.close(); });
     this.bindPointer(this.el.stage);
     this.setAuto(true);
-    this.setInfo(this.infoOn ?? true);
 
     G.renderer.toneMappingExposure = 1;
     if (G.bloom) G.bloom.threshold = 1.8;
@@ -258,10 +283,43 @@ export class Gallery {
 
   setAuto(on) { this.auto = on; this.el.auto.setAttribute('aria-pressed', on); }
   setInfo(on) {
-    this.infoOn = on;
+    this.infoOn[this.kind] = on;
     this.el.infoBtn.setAttribute('aria-pressed', on);
     this.el.root.classList.toggle('noinfo', !on);
-    if (this.model) this.layout();
+    this.layout();
+  }
+
+  // ---- コンセプト画と三面図 ----
+  get kind() { return this.mode === 'model' ? 'model' : 'art'; }
+  setMode(mode) {
+    const id = this.entry.info.id, { img, wait, tabs, root, caption } = this.el;
+    if (mode === 'concept' && NO_CONCEPT.includes(id)) mode = 'sheet';
+    this.mode = mode;
+    for (const b of tabs.children) {
+      b.setAttribute('aria-pressed', b.dataset.mode === mode);
+      b.hidden = b.dataset.mode === 'concept' && NO_CONCEPT.includes(id);
+    }
+    root.classList.toggle('art', this.kind === 'art');
+    img.classList.remove('ready');
+    if (this.kind === 'art') {
+      wait.textContent = '読み込み中…';
+      img.alt = `${this.entry.info.name}の${mode === 'sheet' ? '三面図' : 'コンセプト画'}`;
+      caption.textContent = mode === 'sheet' ? `左から 正面・${RIGHT_SIDE.includes(id) ? '右' : '左'}側面・背面` : '';
+      img.src = `art/${id}-${mode}.webp`;
+    } else img.removeAttribute('src');
+    this.setInfo(this.infoOn[this.kind]);
+  }
+  fitArt() { Object.assign(this.art, { zoom: 1, x: 0, y: 0 }); this.placeArt(); }
+  // 空いた所の中央に、全体が収まる大きさを 1 倍として置く
+  placeArt() {
+    const a = this.art, r = this.el.view.getBoundingClientRect();
+    const k = Math.min(r.width / a.w, r.height / a.h) * a.zoom, w = a.w * k, h = a.h * k;
+    a.x = clamp(a.x, -w / 2, w / 2);
+    a.y = clamp(a.y, -h / 2, h / 2);
+    Object.assign(this.el.img.style, {
+      width: `${w}px`, height: `${h}px`,
+      left: `${r.left + r.width / 2 + a.x - w / 2}px`, top: `${r.top + r.height / 2 + a.y - h / 2}px`,
+    });
   }
   turnTo(yaw) {
     this.goal.yaw = this.cur.yaw + angleDiff(this.cur.yaw, yaw);
@@ -270,6 +328,7 @@ export class Gallery {
 
   // 一覧と説明のあいだの空いた所（.gal-view）に機体が収まるよう、カメラの中心と距離を決める
   layout() {
+    if (this.kind === 'art') { this.placeArt(); return; }
     const r = this.el.view.getBoundingClientRect(), w = innerWidth, h = innerHeight, m = this.model;
     const cam = this.camera;
     cam.aspect = w / h;
@@ -296,25 +355,37 @@ export class Gallery {
       p.x = e.clientX; p.y = e.clientY;
       if (before) {
         const now = pair();
-        if (now.d > 1) this.zoomBy(before.d / now.d);
+        if (now.d > 1) this.zoomBy(before.d / now.d, now.x, now.y);
         this.pan(now.x - before.x, now.y - before.y);
-      } else if (p.pan) this.pan(dx, dy);
+      } else if (p.pan || this.kind === 'art') this.pan(dx, dy);
       else this.rotate(-dx * 0.008, dy * 0.006);
     });
     const end = (e) => pts.delete(e.pointerId);
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    el.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomBy(Math.exp(clamp(e.deltaY, -120, 120) * 0.0015)); }, { passive: false });
+    // 指を払うとブラウザが慣性スクロール中とみなし、次に押したボタンの1回目を無視するので、スクロール扱いにさせない
+    el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    el.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomBy(Math.exp(clamp(e.deltaY, -120, 120) * 0.0015), e.clientX, e.clientY); }, { passive: false });
   }
   rotate(yaw, tilt) {
     if (this.auto) this.setAuto(false);
     this.goal.yaw += yaw;
     this.goal.tilt = clamp(this.goal.tilt + tilt, ...TILT);
   }
-  zoomBy(k) { this.goal.zoom = clamp(this.goal.zoom * k, ...ZOOM); }
+  // k 倍に離れる（1 より小さいと近づく）。絵は、指やカーソルの下の点を動かさずに拡大する
+  zoomBy(k, sx, sy) {
+    if (this.kind === 'model') { this.goal.zoom = clamp(this.goal.zoom * k, ...ZOOM); return; }
+    const a = this.art, r = this.el.view.getBoundingClientRect(), z = clamp(a.zoom / k, ...ART_ZOOM), f = z / a.zoom;
+    const px = sx - r.left - r.width / 2, py = sy - r.top - r.height / 2;
+    a.x = px + (a.x - px) * f;
+    a.y = py + (a.y - py) * f;
+    a.zoom = z;
+    this.placeArt();
+  }
   // 画面で動かした分だけ、見ている点をずらす（機体の外までは行かない）
   pan(dx, dy) {
+    if (this.kind === 'art') { this.art.x += dx; this.art.y += dy; this.placeArt(); return; }
     const m = this.model, at = this.goal.at;
     const k = 2 * Math.tan(FOV * Math.PI / 360) * this.dist * this.goal.zoom / innerHeight;
     at.x -= Math.cos(this.cur.yaw) * dx * k;
@@ -325,6 +396,7 @@ export class Gallery {
   }
 
   update(dt) {
+    if (this.kind === 'art') return;
     const m = this.model, c = this.cur, g = this.goal, down = (k) => this.G.input.isDown(k);
     m.think?.(dt);
     const kx = down('ArrowRight') - down('ArrowLeft'), ky = down('ArrowUp') - down('ArrowDown');
