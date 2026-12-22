@@ -1,0 +1,44 @@
+# GIGANT BREAK の作業用ツール
+
+機体モデル（`blender/*.py`）を作り直すときに使うスクリプト。パスは `/home/user/gamedev` に clone し、
+Blender 4.5 LTS を `/home/user/blender` に置いた前提。
+
+```bash
+# Blender を入れる（約30秒）
+mkdir -p /home/user/blender && curl -sL https://download.blender.org/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz | tar xJ -C /home/user/blender --strip-components=1
+```
+
+## 形を組んで三面図と見比べる（数十秒）
+```bash
+cd games/gigant-break
+/home/user/blender/blender -b -P blender/build.py -- borg --nobake          # models/borg.glb（塗りなし）
+tools/cmp.sh borg /mnt/project-files/concept-art/bosses/borg side-left /tmp/borg-cmp.jpg
+VIEWS_SIDE=right tools/cmp.sh vesper /mnt/project-files/concept-art/bosses/vesper side-right /tmp/ves-cmp.jpg
+/home/user/blender/blender -b -P tools/hero.py -- borg /tmp/hero 35 1000 1.9   # 斜め上からの1枚
+```
+`turn.py -- <model> <outdir> front,side,right,back,fl,bl <高さ>` で正射影の各方向を撮れる（side は機体の左側面）。
+
+## 塗りまで通す（約25分、焼き込みが半分）
+1画素の長さ PXU（各 `blender/<name>.py` の KPX）と、三面図で地面の行 GROUND を渡す。
+```bash
+PXU=0.0196 GROUND=1040 tools/model_all.sh borg /home/user/hm/borg     # ボルグ
+PXU=0.0138 GROUND=1410 tools/model_all.sh vesper /home/user/hm/vesper  # ヴェスパー
+PXU=0.0205 GROUND=1380 tools/model_all.sh maestro /home/user/hm/maestro # マエストロ
+PXU=0.0059 GROUND=1095 tools/model_all.sh player /home/user/hm/player  # 自機
+```
+形を変えずに色や画風（`blender/hm/hm_tex.py` の STYLE、`blender/hm/style_<name>.txt`）だけ直すときは
+`tools/repaint.sh <name> <同じ作業フォルダ>`（約8分）。描き込みは gpt-image スキルを使う。手順の中身は `blender/hm/README.md`。
+
+## ゲームで確かめる
+```bash
+cd games/gigant-break && python3 -m http.server 8765 &
+node tools/test/bot.js borg 60          # 自動操縦（phone を足すとスマホの画面）。最後に ERRORS: が空ならよい
+node tools/test/flow.js                 # タイトル・選択・一時停止
+```
+遊べるページ（Artifact）用には `python3 tools/glb2json.py models/borg.glb <出力>.json` で埋め込み glTF にする。
+
+## 関節を変えたら
+部品の原点は `src/bosses/<name>.js` の関節（group）に合わせてある。`blender/<name>.py` の定数と layout() と、JS の両方を直す。
+
+`tools/test/art.js <boss>` は遊べるページと同じ形（モデルを .json で読む）の写しを 8766 番で出しているときの読み込み確認。
+写しは `index.html` の `<html data-model-ext=".json">` と、`glb2json.py` で変換した `models/*.json` を置いたフォルダ。スクショは /tmp/gbtest/。

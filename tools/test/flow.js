@@ -1,0 +1,34 @@
+const { chromium } = require('playwright');
+require('fs').mkdirSync('/tmp/gbtest', { recursive: true });
+(async () => {
+  const phone = process.argv[2] === 'phone';
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await browser.newContext(phone ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  await page.goto(`http://localhost:8765/?test&lowgfx`);
+  await page.waitForSelector('#btnStart', { timeout: 90000 });
+  await page.screenshot({ path: `/tmp/gbtest/flow-title-${phone?'p':'d'}.jpg`, type: 'jpeg', quality: 70 });
+  if (phone) await page.tap('#btnStart'); else await page.click('#btnStart');
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `/tmp/gbtest/flow-select-${phone?'p':'d'}.jpg`, type: 'jpeg', quality: 70 });
+  if (phone) await page.tap('.card[data-id=borg]'); else await page.click('.card[data-id=borg]');
+  await page.waitForTimeout(4000);
+  // 部位一覧をタップしてロックを変える
+  const before = await page.evaluate(() => window.__G.lock.target.label);
+  const rows = await page.$$('#parts > .part');
+  if (phone) await rows[4].tap(); else await rows[4].click();
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => window.__G.lock.target.label);
+  console.log('lock', before, '->', after, 'state', await page.evaluate(() => window.__G.state));
+  if (phone) await page.tap('#btnPause'); else await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  console.log('after pause', await page.evaluate(() => window.__G.state));
+  await page.screenshot({ path: `/tmp/gbtest/flow-pause-${phone?'p':'d'}.jpg`, type: 'jpeg', quality: 70 });
+  if (phone) await page.tap('#btnResume'); else await page.click('#btnResume');
+  await page.waitForTimeout(300);
+  console.log('after resume', await page.evaluate(() => window.__G.state));
+  console.log('ERRORS:', errs.join('\n'));
+  await browser.close();
+})();
