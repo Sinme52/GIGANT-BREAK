@@ -43,7 +43,11 @@ async function loadJsonGltf(loader, base, name) {
   return loader.parseAsync(ab, base);
 }
 
+// ?models=meshy で、Meshy で作った前の版（models-meshy/）を読む（見比べ用）
+const ALT = new URLSearchParams(location.search).get('models');
+
 export async function loadModels(base = './models/', onProgress = () => {}) {
+  if (ALT === 'meshy') base = base.replace(/models\/$/, 'models-meshy/');
   const loader = new GLTFLoader();
   const texLoader = new THREE.TextureLoader();
   let done = 0;
@@ -64,6 +68,14 @@ export async function loadModels(base = './models/', onProgress = () => {}) {
         m.metalness = 0.45;
         m.envMapIntensity = 3.0;
         m.color.setScalar(1.25);
+      } else if (m.name.endsWith('_hm')) {
+        // 手描きで仕上げた機体の材質（描き込んだ絵に陰も入っているので、焼いた陰は使わない）。
+        // 逆光で影の側が沈まないよう、空の映り込みを強める
+        m.envMapIntensity = 3.0;
+        m.metalness = 0.3;
+        m.roughness = 0.62;
+        // 影の側も絵が読めるように、絵そのものを少し光らせる（補助の明かりの代わり）
+        if (m.map) { m.emissiveMap = m.map; m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = 0.28; }
       } else if (m.emissive.getHex() === 0) {
         if (ao) { m.aoMap = ao; m.aoMapIntensity = 0.7; } // 色にも陰を焼き込んであるので控えめに
         // 金属の面が空の映り込みだけで暗く沈まないように
@@ -106,6 +118,12 @@ export function attach(parent, name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0
   return o;
 }
 
+// 部品（メッシュ、または材質ごとのメッシュをまとめた Group）の形を、別の部品の形に差し替える
+function swapGeometry(dst, src) {
+  if (dst.isMesh && src.isMesh) { dst.geometry = src.geometry; return; }
+  dst.children.forEach((c, i) => { if (src.children[i]) swapGeometry(c, src.children[i]); });
+}
+
 // 組み上げた機体（root）の中で、左右などで同じ部品を使っている所を、その位置の形に差し替える。
 // 機体が最初の姿勢のとき（作った直後）に呼ぶ。位置は root の座標で比べる。
 export function pickVariants(root) {
@@ -113,7 +131,7 @@ export function pickVariants(root) {
   const p = new THREE.Vector3();
   root.traverse((o) => {
     const name = o.userData.variantOf;
-    if (!name || !o.isMesh) return;
+    if (!name) return;
     root.worldToLocal(o.getWorldPosition(p));
     const list = variants.get(name);
     let best = list[0], bd = Infinity;
@@ -123,7 +141,7 @@ export function pickVariants(root) {
       const d = p.distanceToSquared(new THREE.Vector3(g[0], g[1], g[2]));
       if (d < bd) { bd = d; best = v; }
     }
-    if (best !== list[0]) o.geometry = best.geometry;
+    if (best !== list[0]) swapGeometry(o, best);
     delete o.userData.variantOf;
   });
 }
