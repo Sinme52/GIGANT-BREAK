@@ -22,7 +22,7 @@ VIEWS_SIDE=right tools/cmp.sh vesper /mnt/project-files/concept-art/bosses/vespe
 1画素の長さ PXU（各 `blender/<name>.py` の KPX）と、三面図で地面の行 GROUND を渡す。
 ```bash
 PXU=0.0196 GROUND=1040 tools/model_all.sh borg /home/user/hm/borg     # ボルグ
-PXU=0.0138 GROUND=1410 tools/model_all.sh vesper /home/user/hm/vesper  # ヴェスパー
+PXU=0.0138 GROUND=1380 tools/model_all.sh vesper /home/user/hm/vesper  # ヴェスパー
 PXU=0.0205 GROUND=1380 tools/model_all.sh maestro /home/user/hm/maestro # マエストロ
 PXU=0.0059 GROUND=1095 tools/model_all.sh player /home/user/hm/player  # 自機
 ```

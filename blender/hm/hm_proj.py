@@ -17,10 +17,26 @@ else:
     full = np.load('maps/base.npy')[::-1][..., ::-1]   # 下から上の並び、BGR
 base = full.reshape(-1, 3)[v].astype(np.float32) / 255
 acc = np.zeros_like(base); W = np.zeros(len(v), np.float32)
+def align(n, fl, pt, fg):
+    """絵が全体に縮んだりずれたりして描かれることがあるので、輪郭（背景との差）で大きさと位置をそろえる。"""
+    h, w = fg.shape; bg = np.median(np.concatenate([pt[:8].reshape(-1, 3), pt[:, :8].reshape(-1, 3), pt[:, -8:].reshape(-1, 3)]), 0)
+    m = (np.abs(pt.astype(np.float32) - bg).sum(2) > 45).astype(np.uint8); m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    A = cv2.GaussianBlur(fg.astype(np.float32), (0, 0), 3); B = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 3)
+    ys, xs = np.nonzero(fg); yp, xp = np.nonzero(m); q = lambda v: np.percentile(v, (.5, 99.5))
+    (x0, x1), (y0, y1), (u0, u1), (v0, v1) = q(xs), q(ys), q(xp), q(yp)
+    sx, sy = (u1 - u0) / (x1 - x0), (v1 - v0) / (y1 - y0); best = np.array([[1, 0, 0], [0, 1, 0]], np.float32); score = lambda T: float(np.abs(cv2.warpAffine(B, T, (w, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) - A).mean())
+    e0 = e = score(best)
+    for T in (np.array([[1, 0, 0], [0, 1, 0]], np.float32), np.array([[sx, 0, u0 - sx * x0], [0, sy, v0 - sy * y0]], np.float32)):
+        try: _, T = cv2.findTransformECC(A, B, T, cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 120, 1e-6), None, 5)
+        except cv2.error: pass
+        if abs(T[0, 0] - 1) < .15 and abs(T[1, 1] - 1) < .15 and score(T) < e: best, e = T, score(T)
+    print(n, '輪郭のずれ', round(e0, 4), '->', round(e, 4), best.round(3).tolist(), flush=True)
+    return cv2.warpAffine(pt, best, (w, h), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
 def prep(n):
     f = f'v/{n}-paint.png'
     fl = cv2.imread(f'v/{n}_flat.png'); al = cv2.imread(f'v/{n}_alb.png'); h, w = fl.shape[:2]
     pt = cv2.resize(cv2.imread(f), (w, h), interpolation=cv2.INTER_AREA)
+    pt = align(n, fl, pt, np.load(f'v/{n}_pos.npy')[..., 3] > .5)
     # 絵のわずかなずれを戻す
     d = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM); d.setFinestScale(2)
     g = lambda i: cv2.GaussianBlur(cv2.createCLAHE(2, (8, 8)).apply(cv2.cvtColor(i, cv2.COLOR_BGR2GRAY)), (0, 0), 1.5)

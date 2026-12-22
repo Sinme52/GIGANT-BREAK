@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Boss } from '../boss.js';
 import { mat, glow, box, cyl, group, sphere, rand, damp, clamp, yawTo, angleDiff, approachAngle, hdist, TAU } from '../util.js';
-import { attach, findMesh } from '../models.js';
+import { attach, findMesh, hasPiece } from '../models.js';
 
 // ヴェスパー: 剣士型の人型ロボ。速く、構えを見せてから斬り込む。一騎打ちを好む気取った騎士。
 export const VESPER_INFO = {
@@ -48,14 +48,27 @@ const POSES = {
   bow:     { hipsY: -0.6, torsoX: 0.75, torsoY: 0, headX: 0.5, lShX: -0.3, lShZ: 0.1, lElX: -0.5, rShX: -0.9, rShZ: 0.3, rElX: -1.4, lHipX: 0, lKneeX: 0.2, rHipX: 0, rKneeX: 0.2 },
   salute:  { hipsY: 0, torsoX: -0.05, torsoY: 0, headX: -0.1, lShX: -0.2, lShZ: 0.15, lElX: -0.3, rShX: -2.3, rShZ: 0, rElX: -0.9, lHipX: 0, lKneeX: 0, rHipX: 0, rKneeX: 0 },
   guard:   { hipsY: -0.9, torsoX: 0.15, torsoY: 0.25, headX: 0.1, lShX: -0.5, lShZ: 0.25, lElX: -0.8, rShX: -1.3, rShZ: 0.55, rElX: -0.9, lHipX: -0.5, lKneeX: 0.8, rHipX: 0.4, rKneeX: 0.6 },
-  lungeW:  { hipsY: -2.2, torsoX: 0.55, torsoY: 0.4, headX: -0.3, lShX: -0.9, lShZ: 0.3, lElX: -0.8, rShX: 0.7, rShZ: -0.4, rElX: -0.3, lHipX: -1.0, lKneeX: 1.5, rHipX: 0.6, rKneeX: 1.1 },
+  lungeW:  { hipsY: -2.2, torsoX: 0.55, torsoY: 0.4, headX: -0.3, lShX: -0.9, lShZ: 0.3, lElX: -0.8, rShX: 0.7, rShZ: -0.4, rElX: -0.3, lHipX: -1.0, lKneeX: 1.5, rHipX: 0.6, rKneeX: 0.75 },
   lunge:   { hipsY: -1.2, torsoX: 0.65, torsoY: -0.2, headX: -0.4, lShX: 0.4, lShZ: 0.3, lElX: -0.3, rShX: -1.6, rShZ: 0, rElX: 0, lHipX: -1.1, lKneeX: 0.6, rHipX: 0.8, rKneeX: 0.4 },
-  sweepW:  { hipsY: -1.5, torsoX: 0.2, torsoY: 1.1, headX: 0, lShX: -0.5, lShZ: 0.6, lElX: -0.8, rShX: -0.2, rShZ: -1.4, rElX: -0.1, lHipX: -0.6, lKneeX: 1.0, rHipX: 0.5, rKneeX: 0.9 },
-  sweep:   { hipsY: -1.5, torsoX: 0.2, torsoY: -1.0, headX: 0, lShX: -0.3, lShZ: 0.8, lElX: -0.5, rShX: -0.3, rShZ: -1.5, rElX: 0, lHipX: -0.6, lKneeX: 1.0, rHipX: 0.5, rKneeX: 0.9 },
+  sweepW:  { hipsY: -1.5, torsoX: 0.2, torsoY: 1.1, headX: 0, lShX: -0.5, lShZ: 0.6, lElX: -0.8, rShX: -0.2, rShZ: -1.4, rElX: -0.1, lHipX: -0.6, lKneeX: 1.0, rHipX: 0.5, rKneeX: 0.65 },
+  sweep:   { hipsY: -1.5, torsoX: 0.2, torsoY: -1.0, headX: 0, lShX: -0.3, lShZ: 0.8, lElX: -0.5, rShX: -0.3, rShZ: -1.5, rElX: 0, lHipX: -0.6, lKneeX: 1.0, rHipX: 0.5, rKneeX: 0.65 },
   overW:   { hipsY: -0.3, torsoX: -0.25, torsoY: 0, headX: -0.2, lShX: -0.4, lShZ: 0.4, lElX: -0.6, rShX: -2.9, rShZ: 0.1, rElX: -0.4, lHipX: -0.4, lKneeX: 0.3, rHipX: 0.3, rKneeX: 0.2 },
-  overS:   { hipsY: -1.6, torsoX: 0.7, torsoY: 0, headX: 0.2, lShX: 0.3, lShZ: 0.4, lElX: -0.4, rShX: -0.4, rShZ: 0, rElX: 0, lHipX: -1.0, lKneeX: 1.1, rHipX: 0.6, rKneeX: 0.7 },
-  kneel:   { hipsY: -4.2, torsoX: 0.45, torsoY: 0, headX: 0.5, lShX: -0.2, lShZ: 0.4, lElX: -0.3, rShX: -0.9, rShZ: 0, rElX: -0.4, lHipX: -1.5, lKneeX: 1.6, rHipX: 0.1, rKneeX: 2.3 },
+  overS:   { hipsY: -1.6, torsoX: 0.7, torsoY: 0, headX: 0.2, lShX: 0.3, lShZ: 0.4, lElX: -0.4, rShX: -0.4, rShZ: 0, rElX: 0, lHipX: -1.0, lKneeX: 1.1, rHipX: 0.6, rKneeX: 0.45 },
+  kneel:   { hipsY: -5.0, torsoX: 0.45, torsoY: 0, headX: 0.5, lShX: -0.2, lShZ: 0.4, lElX: -0.3, rShX: -0.9, rShZ: 0, rElX: -0.4, lHipX: -1.75, lKneeX: 1.75, rHipX: 0.1, rKneeX: 1.56 },
   stagger: { hipsY: -1.4, torsoX: -0.4, torsoY: 0.3, headX: -0.5, lShX: 0.3, lShZ: 0.8, lElX: -0.2, rShX: 0.4, rShZ: -0.6, rElX: -0.2, lHipX: -0.3, lKneeX: 0.9, rHipX: 0.5, rKneeX: 0.6 },
+};
+
+// 関節の位置（左側。右は x を反転）。blender/vesper.py の定数と同じ値にする
+const JOINTS = {
+  hip: [1.38, 0.43, 0.2], knee: [0.66, -4.42, 0.07], plate: [1.6, 1.5, 0.95], head: [0, 2.9, 0.75], cape: [0, 2.2, -1.2],
+  wing: [1.8, 2.1, -1.7], wingRot: [0, 0, 0], flame: [-0.12, -0.8, -0.7], flameTilt: 1.05,
+  shoulder: [3.1, 2.2, -0.35], elbow: [0.2, -2.28, -0.2], hand: [1.08, -2.69, -0.07], grip: [0.05, -0.62, 0.07], blade: 1.05, bladeLen: 8.4,
+};
+// 前の版のモデル（?models=meshy）の関節
+const JOINTS_OLD = {
+  hip: [1.25, -0.5, 0], knee: [0, -4.4, 0], plate: [2.2, 1.6, 1.05], head: [0, 3.4, 0.1], cape: [0, 2.6, -1.5],
+  wing: [1.3, 1.8, -1.3], wingRot: [-0.2, 0, -0.57], flame: [0, -0.9, 0], flameTilt: 0,
+  shoulder: [2.9, 2.2, 0], elbow: [0, -3.2, 0], hand: [0, -2.3, 0], grip: [0, -0.5, 0], blade: 1.4, bladeLen: 10.6,
 };
 
 export class Vesper extends Boss {
@@ -78,16 +91,20 @@ export class Vesper extends Boss {
   }
 
   build() {
+    // 左右で別の形の部品（<名前>_L / _R）を持つモデルかどうかで、関節の位置を選ぶ
+    const J = hasPiece('ves_thigh_L') ? JOINTS : JOINTS_OLD;
+    const joint = (parent, p, s = 1, r = [0, 0, 0]) => group(parent, s * p[0], p[1], p[2], r[0], s * r[1], s * r[2]);
+    const sided = (name, s) => { const n = name + (s > 0 ? '_L' : '_R'); return hasPiece(n) ? n : name; };
     const hips = this.hips = group(this.root, 0, 10.2, 0);
     const pelvisMeshes = [attach(hips, 'ves_pelvis')];
     // 脚
     this.legJ = [];
     const legMeshes = [];
     for (const s of [-1, 1]) {
-      const hip = group(hips, s * 1.25, -0.5, 0);
-      legMeshes.push(attach(hip, 'ves_thigh'));
-      const knee = group(hip, 0, -4.4, 0);
-      legMeshes.push(attach(knee, 'ves_shin'));
+      const hip = joint(hips, J.hip, s);
+      legMeshes.push(attach(hip, sided('ves_thigh', s)));
+      const knee = joint(hip, J.knee, s);
+      legMeshes.push(attach(knee, sided('ves_shin', s)));
       this.legJ.push({ hip, knee, s });
     }
     // 胴
@@ -101,74 +118,74 @@ export class Vesper extends Boss {
     this.coreGlowBase = this.coreGlow.material.emissiveIntensity;
     this.plates = [];
     for (const s of [-1, 1]) {
-      const pg = group(chest, s * 2.2, 1.6, 1.05);
-      torsoMeshes.push(attach(pg, s > 0 ? 'ves_plate_L' : 'ves_plate_R'));
+      const pg = joint(chest, J.plate, s);
+      torsoMeshes.push(attach(pg, sided('ves_plate', s)));
       this.plates.push({ pg, s });
     }
     // 頭
-    const head = this.head = group(chest, 0, 3.4, 0.1);
+    const head = this.head = joint(chest, J.head);
     torsoMeshes.push(attach(head, 'ves_head'));
     // マント
-    const cape = this.cape = group(chest, 0, 2.6, -1.5);
+    const cape = this.cape = joint(chest, J.cape);
     torsoMeshes.push(attach(cape, 'ves_cape'));
     // 背中の推進翼（下端の噴射口から炎）
     this.flames = [];
     const thrMeshes = [];
     for (const s of [-1, 1]) {
-      const tg = group(chest, s * 1.3, 1.8, -1.3, -0.2, 0, -s * 0.57);
-      thrMeshes.push(attach(tg, 'ves_thruster'));
+      const tg = joint(chest, J.wing, s, J.wingRot);
+      thrMeshes.push(attach(tg, sided('ves_thruster', s)));
       const f = new THREE.Mesh(new THREE.ConeGeometry(0.4, 3.4, 10), glow(0x70d8ff, 0.85));
       f.rotation.x = Math.PI;
-      f.position.y = -2.6;
-      tg.add(f);
+      f.position.y = -1.7;
+      joint(tg, J.flame, s, [J.flameTilt, 0, 0]).add(f);
       this.flames.push(f);
     }
     this.thrusterGroup = chest;
     // 腕
     const arm = (s) => {
-      const sh = group(chest, s * 2.9, 2.2, 0);
-      const meshes = [attach(sh, s > 0 ? 'ves_upperarm_L' : 'ves_upperarm_R')];
-      const el = group(sh, 0, -3.2, 0);
-      meshes.push(attach(el, 'ves_forearm'));
-      const hand = group(el, 0, -2.3, 0);
-      meshes.push(attach(hand, 'ves_hand'));
+      const sh = joint(chest, J.shoulder, s);
+      const meshes = [attach(sh, sided('ves_upperarm', s))];
+      const el = joint(sh, J.elbow, s);
+      meshes.push(attach(el, sided('ves_forearm', s)));
+      const hand = joint(el, J.hand, s);
+      meshes.push(attach(hand, sided('ves_hand', s)));
       return { sh, el, hand, meshes };
     };
     this.armL = arm(1);
     this.armR = arm(-1);
     // 剣（右手）。盾はなく、正面からの弾は剣で弾く
-    const bladeG = this.bladeG = group(this.armR.hand, 0, -0.5, 0);
+    const bladeG = this.bladeG = joint(this.armR.hand, J.grip, -1);
     const bladeMeshes = [attach(bladeG, 'ves_hilt')];
-    this.bladeBody = group(bladeG, 0, 0, 1.4);
+    this.bladeBody = group(bladeG, 0, 0, J.blade);
     const bladePiece = attach(this.bladeBody, 'ves_blade');
     bladeMeshes.push(bladePiece);
     this.bladeMesh = findMesh(bladePiece, (m) => m.material.emissive.getHex() !== 0);
     this.bladeGlowBase = this.bladeMesh.material.emissiveIntensity;
-    this.bladeTip = group(this.bladeBody, 0, 0, 10.6);
+    this.bladeTip = group(this.bladeBody, 0, 0, J.bladeLen);
 
     // 部位
     this.body = this.addPart({
       name: 'body', label: '胴体', meshes: [...pelvisMeshes, ...torsoMeshes, ...this.armL.meshes, ...this.armR.meshes], hp: 1e9, armor: 0.2, breakable: false, listed: false, coreShare: 0.5, staggerMul: 0.25,
-      colliders: [{ obj: chest, off: new THREE.Vector3(0, 1.6, 0), r: 3.0 }, { obj: torso, off: new THREE.Vector3(0, 0.6, 0), r: 2.2 }, { obj: hips, off: new THREE.Vector3(0, 0, 0), r: 2.2 }, { obj: head, off: new THREE.Vector3(0, 0.7, 0), r: 1.3 }],
+      colliders: [{ obj: chest, off: new THREE.Vector3(0, 1.6, 0), r: 3.0 }, { obj: torso, off: new THREE.Vector3(0, 0.6, 0), r: 2.2 }, { obj: hips, off: new THREE.Vector3(0, 0, 0), r: 2.2 }, { obj: head, off: new THREE.Vector3(0, 0.5, 0.2), r: 1.3 }],
     });
     this.thrusters = this.addPart({
       name: 'thrusters', label: '背中の推進翼', meshes: thrMeshes, hp: 220, armor: 1, breakStagger: 35, coreShare: 0.1,
-      colliders: [-1, 1].flatMap((s) => [{ obj: chest, off: new THREE.Vector3(s * 1.9, 2.8, -1.5), r: 1.3 }, { obj: chest, off: new THREE.Vector3(s * 2.9, 4.4, -1.6), r: 1.3 }, { obj: chest, off: new THREE.Vector3(s * 3.7, 5.6, -1.7), r: 1.1 }]),
+      colliders: [-1, 1].flatMap((s) => [{ obj: chest, off: new THREE.Vector3(s * 1.9, 2.4, -1.6), r: 1.3 }, { obj: chest, off: new THREE.Vector3(s * 2.6, 4.0, -2.4), r: 1.3 }, { obj: chest, off: new THREE.Vector3(s * 3.2, 5.4, -3.1), r: 1.1 }]),
       onBreak: () => { for (const f of this.flames) f.visible = false; this.radio('thrusterBroken', true); },
     });
     this.blade = this.addPart({
       name: 'blade', label: '光の剣', meshes: bladeMeshes, hp: 260, armor: 0.8, breakStagger: 20, coreShare: 0.05,
-      colliders: [{ obj: this.bladeBody, off: new THREE.Vector3(0, 0, 3.5), r: 1.2 }, { obj: this.bladeBody, off: new THREE.Vector3(0, 0, 7.5), r: 1.2 }],
+      colliders: [{ obj: this.bladeBody, off: new THREE.Vector3(0, 0, 2.6), r: 1.2 }, { obj: this.bladeBody, off: new THREE.Vector3(0, 0, 6.2), r: 1.2 }],
       onBreak: () => { this.bladeBody.scale.z = 0.35; this.radio('bladeBroken', true); },
     });
     this.legs = this.addPart({
       name: 'legs', label: '脚部', meshes: legMeshes, hp: 380, armor: 1, staggerMul: 0.16, breakStagger: 40, coreShare: 0.1,
-      colliders: this.legJ.flatMap((l) => [{ obj: l.hip, off: new THREE.Vector3(0, -2.2, 0), r: 1.6 }, { obj: l.knee, off: new THREE.Vector3(0, -2.2, 0), r: 1.4 }]),
+      colliders: this.legJ.flatMap((l) => [{ obj: l.hip, off: new THREE.Vector3(l.s * 0.3, -2.2, 0), r: 1.6 }, { obj: l.knee, off: new THREE.Vector3(l.s * 0.5, -2.8, -0.2), r: 1.5 }]),
       onBreak: () => this.radio('legBroken', true),
     });
     this.addPart({
       name: 'core', label: '胸部コア', isCore: true, meshes: [corePiece], hp: 1, breakable: false, listed: false,
-      colliders: [{ obj: chest, off: new THREE.Vector3(0, 1.6, 1.3), r: 1.6 }],
+      colliders: [{ obj: chest, off: new THREE.Vector3(0, 1.6, 1.4), r: 1.6 }],
     });
     this.coreAnchor = group(chest, 0, 1.0, 4.4);
   }
@@ -395,7 +412,7 @@ export class Vesper extends Boss {
     this.legJ[1].knee.rotation.x = j.lKneeX + Math.max(0, -sw) * 0.8;
     this.legJ[0].hip.rotation.x = j.rHipX - sw;
     this.legJ[0].knee.rotation.x = j.rKneeX + Math.max(0, sw) * 0.8;
-    this.cape.rotation.x = damp(this.cape.rotation.x, 0.15 + moving * 0.3 + (flame > 1 ? 0.6 : 0), 5, dt);
+    this.cape.rotation.x = damp(this.cape.rotation.x, 0.03 + moving * 0.3 + (flame > 1 ? 0.6 : 0), 5, dt);
 
     // 胸板の開閉と光
     const open = this.down ? 1 : 0;
