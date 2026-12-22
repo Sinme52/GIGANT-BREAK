@@ -51,7 +51,7 @@ node tools/test/look_maestro.js /tmp/g  # マエストロの横・前・指揮�
 
 ## 軽くしてから入れる（必須）
 `models/*.glb` は形のデータを meshopt で圧縮して置く（約半分になる。src/models.js が MeshoptDecoder で読む）。
-塗りまで通した直後の glb を `cd /tmp/gt && node pack.mjs <repo>/games/gigant-break/models/<name>.glb <同じ場所>` で圧縮してからコミットする（準備は pack.mjs の先頭）。
+塗りまで通した直後の glb を `cd /tmp/gt && node pack.mjs <repo>/models/<name>.glb <同じ場所>` で圧縮してからコミットする（準備は pack.mjs の先頭）。
 圧縮した glb は Blender で読めないことがあるので、turn.py や cmp.sh で見比べるのは圧縮する前に。
 
 ## 三面図と重ねて見る（どの機体でも。いまは自機の枠だけ）
