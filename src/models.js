@@ -13,13 +13,42 @@ let ready = false;
 
 export function modelsReady() { return ready; }
 
+// JSON にした glTF（形のデータを data: で埋め込んだもの）を読む。
+// Artifact のページでは fetch で data: を読めないので、base64 を自分でほどいて glb に組み直してから渡す。
+async function loadJsonGltf(loader, base, name) {
+  const res = await fetch(base + name + '.json');
+  if (!res.ok) throw new Error('model ' + name + ': ' + res.status);
+  const js = await res.json();
+  const uri = js.buffers[0].uri;
+  const raw = atob(uri.slice(uri.indexOf(',') + 1));
+  delete js.buffers[0].uri;
+  const jt = new TextEncoder().encode(JSON.stringify(js));
+  const jl = (jt.length + 3) & ~3;
+  const bl = (raw.length + 3) & ~3;
+  const ab = new ArrayBuffer(28 + jl + bl);
+  const dv = new DataView(ab);
+  const u8 = new Uint8Array(ab);
+  dv.setUint32(0, 0x46546c67, true); // 'glTF'
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, ab.byteLength, true);
+  dv.setUint32(12, jl, true);
+  dv.setUint32(16, 0x4e4f534a, true); // 'JSON'
+  u8.set(jt, 20);
+  u8.fill(0x20, 20 + jt.length, 20 + jl);
+  dv.setUint32(20 + jl, bl, true);
+  dv.setUint32(24 + jl, 0x004e4942, true); // 'BIN'
+  const bin = u8.subarray(28 + jl, 28 + jl + raw.length);
+  for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+  return loader.parseAsync(ab, base);
+}
+
 export async function loadModels(base = './models/', onProgress = () => {}) {
   const loader = new GLTFLoader();
   const texLoader = new THREE.TextureLoader();
   let done = 0;
   await Promise.all(FILES.map(async (name) => {
     const [gltf, ao] = await Promise.all([
-      loader.loadAsync(base + name + EXT),
+      EXT === '.json' ? loadJsonGltf(loader, base, name) : loader.loadAsync(base + name + EXT),
       texLoader.loadAsync(base + name + '_ao.png').catch(() => null),
     ]);
     if (ao) { ao.flipY = false; ao.colorSpace = THREE.NoColorSpace; }
