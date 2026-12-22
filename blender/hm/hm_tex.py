@@ -36,11 +36,11 @@ STYLE = {
         paint=('yellow', 'yellow2', 'grey', 'rust'), metal=('dark', 'steel', 'chrome', 'tread', 'drill', 'rubber'),
         chip=.76, rust=.8),
     'maestro': dict(
-        pal={'yellow': (.62, .47, .24), 'yellow2': (.15, .135, .125), 'dark': (.1, .09, .085), 'steel': (.34, .31, .27),
-             'grey': (.2, .18, .16), 'rust': (.3, .1, .24), 'rubber': (.08, .07, .07), 'black': (.035, .03, .03),
-             'chrome': (.78, .64, .36), 'tread': (.13, .12, .11), 'drill': (.45, .39, .3), 'lamp': (1, .55, .9), 'glow': (1, .35, .85)},
+        pal={'yellow': (.76, .565, .31), 'yellow2': (.215, .198, .185), 'dark': (.14, .127, .12), 'steel': (.40, .37, .33),
+             'grey': (.255, .235, .22), 'rust': (.3, .1, .24), 'rubber': (.08, .07, .07), 'black': (.035, .03, .03),
+             'chrome': (.82, .63, .36), 'tread': (.76, .565, .31), 'drill': (.45, .39, .3), 'lamp': (1, .55, .9), 'glow': (1, .35, .85)},
         paint=('yellow2', 'grey'), metal=('yellow', 'chrome', 'dark', 'steel', 'tread', 'drill', 'rubber', 'rust'),
-        chip=.8, rust=.75),
+        chip=.8, rust=.75, mottle=dict(mix='tread', gold=('yellow',), black=('yellow2', 'grey'))),
 }[NAME]
 names = [n.split('_', 1)[1] if '_' in n else n for n in json.load(open(os.path.join(MP, 'mats.json')))]
 
@@ -72,6 +72,15 @@ PAL = STYLE['pal']
 out = np.zeros((len(v), 3), np.float32)
 for k, n in enumerate(names):
     out[m == k] = PAL.get(n, (.5, .5, .5))
+if 'mottle' in STYLE:   # 金の上に黒い塗りがはがれ残る、まだら（マエストロ）。境目は細く暗い線にする
+    mo = STYLE['mottle']; t = noise(46, 1, 50) * .55 + noise(19, 1, 51) * .28 + noise(7, 1, 52) * .17
+    gold = np.array(PAL['yellow'], np.float32); blk = np.array(PAL['yellow2'], np.float32)
+    for sel, th, a, b in ((I(mo['mix']), .45, gold, blk), (I(*mo['gold']), .315, gold, blk), (I(*mo['black']), .66, gold, blk)):
+        k = sel & ~swatch
+        out[k & (t > th)] = a; out[k & (t <= th)] = b
+        out[k & (np.abs(t - th) < .007)] *= .35
+        # 黒い板の角には下の金が出る
+        e0 = k & (ed < .93) & (noise(10, 1, 53) > .42); out[e0] = gold * 1.1
 painted = I(*STYLE['paint']); metal = I(*STYLE['metal']); glow = I('lamp', 'core', 'glow')
 g = fbm(70); st = fbm(7, 3, 9); vert = np.clip(1 - np.abs(N[:, 2]) * 1.6, 0, 1)
 # 色むら・雨だれ・日焼け

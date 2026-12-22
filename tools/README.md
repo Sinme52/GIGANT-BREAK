@@ -18,12 +18,18 @@ VIEWS_SIDE=right tools/cmp.sh vesper /mnt/project-files/concept-art/bosses/vespe
 ```
 `turn.py -- <model> <outdir> front,side,right,back,fl,bl <高さ>` で正射影の各方向を撮れる（side は機体の左側面）。
 
+マエストロは三面図と同じ画素の枠で撮れる（そのまま重ねて見比べられる。約30秒）:
+```bash
+/home/user/blender/blender -b -P tools/refview.py -- /tmp/r side,front,back,q1,q2        # その場で組む（塗りなし）
+/home/user/blender/blender -b -P tools/refview.py -- /tmp/r side,front,back glb          # models/maestro.glb を読む
+```
+
 ## 塗りまで通す（約25分、焼き込みが半分）
 1画素の長さ PXU（各 `blender/<name>.py` の KPX）と、三面図で地面の行 GROUND を渡す。
 ```bash
 PXU=0.0196 GROUND=1040 tools/model_all.sh borg /home/user/hm/borg     # ボルグ
 PXU=0.0138 GROUND=1410 tools/model_all.sh vesper /home/user/hm/vesper  # ヴェスパー
-PXU=0.0205 GROUND=1380 tools/model_all.sh maestro /home/user/hm/maestro # マエストロ
+PXU=0.0205 GROUND=1100 tools/model_all.sh maestro /home/user/hm/maestro # マエストロ
 PXU=0.0059 GROUND=1095 tools/model_all.sh player /home/user/hm/player  # 自機
 ```
 形を変えずに色や画風（`blender/hm/hm_tex.py` の STYLE、`blender/hm/style_<name>.txt`）だけ直すときは
@@ -34,6 +40,7 @@ PXU=0.0059 GROUND=1095 tools/model_all.sh player /home/user/hm/player  # 自機
 cd games/gigant-break && python3 -m http.server 8765 &
 node tools/test/bot.js borg 60          # 自動操縦（phone を足すとスマホの画面）。最後に ERRORS: が空ならよい
 node tools/test/flow.js                 # タイトル・選択・一時停止
+node tools/test/look_maestro.js /tmp/g  # マエストロの横・前・指揮・ダウンの姿を撮る
 ```
 遊べるページ（Artifact）用には `python3 tools/glb2json.py models/borg.glb <出力>.json` で埋め込み glTF にする。
 
