@@ -34,7 +34,8 @@ mod = importlib.import_module(NAME)
 KEEP = {
     'borg': {'borg_core'},
     'vesper': {'ves_core', 'ves_blade', 'ves_hilt'},
-    'maestro': {'mae_core', 'mae_turret', 'mae_pod', 'drone'},
+    # 輪は Meshy だと板のようにつながるので手組みの輪を使う
+    'maestro': {'mae_core', 'mae_turret', 'mae_pod', 'drone', 'mae_ring1', 'mae_ring2', 'mae_ring3'},
     'player': set(),
 }[NAME]
 # Meshy に無いので型にも使わない部品
@@ -127,6 +128,62 @@ for f in bm.faces:
         if hit[0] is not None and hit[3] < bd:
             bd, best = hit[3], (pname, i)
     owner[f.index] = best
+
+# ---- 割り当てをならす ----
+# 一番近い部品だけで決めると、境目がぎざぎざになり、よその部品に小さな切れ端が混ざる。
+# 1) 周りの三角形と一つも同じでない三角形は、周りで一番多い部品に変える。
+# 2) 部品ごとにつながった塊に分け、一番大きい塊の3割に満たない塊は、接している部品のうち一番多いものへ移す。
+from collections import Counter
+nbrs = {}
+for f in bm.faces:
+    ns = set()
+    for e in f.edges:
+        for g in e.link_faces:
+            if g is not f:
+                ns.add(g.index)
+    nbrs[f.index] = ns
+for _ in range(3):
+    changed = 0
+    for fi, ns in nbrs.items():
+        if not ns:
+            continue
+        cnt = Counter(owner[g] for g in ns)
+        if cnt[owner[fi]] == 0:
+            owner[fi] = cnt.most_common(1)[0][0]
+            changed += 1
+    if not changed:
+        break
+moved = 0
+for _ in range(2):
+    seen = set()
+    comps = {}
+    for fi in nbrs:
+        if fi in seen:
+            continue
+        lab = owner[fi]
+        stack, comp = [fi], []
+        seen.add(fi)
+        while stack:
+            x = stack.pop()
+            comp.append(x)
+            for g in nbrs[x]:
+                if g not in seen and owner[g] == lab:
+                    seen.add(g)
+                    stack.append(g)
+        comps.setdefault(lab, []).append(comp)
+    for lab, cs in comps.items():
+        big = max(len(c) for c in cs)
+        for c in cs:
+            if len(c) >= big * 0.3:
+                continue
+            cset = set(c)
+            cnt = Counter(owner[g] for x in c for g in nbrs[x] if g not in cset)
+            if cnt:
+                new = cnt.most_common(1)[0][0]
+                for x in c:
+                    owner[x] = new
+                moved += len(c)
+print('smoothed, moved', moved)
 
 # ---- 部品ごとに切り出す ----
 mat = me.materials[0]
