@@ -55,7 +55,13 @@ export async function loadModels(base = './models/', onProgress = () => {}) {
     gltf.scene.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;
-      if (m.emissive.getHex() === 0) {
+      if (m.name.endsWith('_mx')) {
+        // Meshy で作った機体の材質（色・法線・金属・粗さを焼いた絵と、光る部分の絵）。焼いた陰は使わない
+        if (m.emissiveMap) m.emissiveIntensity = 1.6;
+        // 金属の絵がそのままだと空の映り込みだけで黒く沈むので控えめに
+        m.metalness = 0.45;
+        m.envMapIntensity = 1.5;
+      } else if (m.emissive.getHex() === 0) {
         if (ao) { m.aoMap = ao; m.aoMapIntensity = 0.7; } // 色にも陰を焼き込んであるので控えめに
         // 金属の面が空の映り込みだけで暗く沈まないように
         m.metalness *= 0.8;

@@ -72,7 +72,7 @@ export class Borg extends Boss {
       { s: -1, z: -1, label: '右後脚' }, { s: 1, z: -1, label: '左後脚' },
     ];
     legDefs.forEach((d, i) => {
-      const hip = group(body, d.s * 4.4, -4.1, d.z * 8.8);
+      const hip = group(body, d.s * 2.6, -4.1, d.z * 9.4);
       const knee = group(hip, 0, -3.2, 0);
       const meshes = [attach(hip, d.s > 0 ? 'borg_upper_L' : 'borg_upper_R'), attach(knee, 'borg_lower')];
       const part = this.addPart({
