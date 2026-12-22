@@ -1,0 +1,352 @@
+import * as THREE from 'three';
+import { angleDiff, clamp, damp, TAU } from './util.js';
+import { Player } from './player.js';
+import { pickVariants } from './models.js';
+
+// 図鑑: 自機とボスのモデルを、回したり近づけたりして眺めるだけの画面。
+// 戦闘とは別の場面（scene）とカメラを持ち、機体はゲームと同じクラスで組み立てるので、
+// モデルや関節や大きさを直せば、そのままここにも出る。
+
+const PLAYER_INFO = {
+  id: 'player',
+  name: '自機',
+  title: '巨機討伐用の人型機',
+  color: '#80e0ff',
+  blurb: '右手にライフル、左腕にブレード。腰の左右の推進器で飛び回り、推進器の上からミサイルを放つ。倒れた巨機の弱点に取りつき、ブレードを突き刺して止めを刺す。',
+};
+const VIEWS = [['前', 0], ['左', Math.PI / 2], ['後ろ', Math.PI], ['右', -Math.PI / 2]];
+const FOV = 32;
+const TURN = 0.3;              // 自動で回る速さ（毎秒ラジアン）
+const TILT = [-0.75, 1.4];     // 見下ろす・見上げる角度の範囲。下からのぞくと床は消える
+const ZOOM = [0.22, 1.5];      // 1 で全身がちょうど収まる
+const FLOAT_GAP = 3;           // 浮いている機体と床のすき間（m）
+
+// ボスの動き（think）を戦闘なしで動かすための代役。音や煙などは何もしない
+function idleGame(scene) {
+  const nothing = new Proxy({}, { get: () => () => new THREE.Mesh() });
+  const far = new THREE.Vector3(0, 0, 1000);   // 相手は正面の遠く。砲塔も体も前を向く
+  return {
+    scene, state: 'gallery', time: 0, realTime: 0, stats: {},
+    fx: nothing, sound: nothing, combat: nothing, ui: nothing,
+    player: { pos: far, center: far, vel: new THREE.Vector3() },
+    addShake() {}, hitstop() {},
+  };
+}
+
+export class Gallery {
+  constructor(G, bosses) {
+    this.G = G;
+    this.entries = [{ info: PLAYER_INFO }, ...Object.values(bosses)];
+    this.models = new Map();   // id -> 組み立てた機体（一度作ったら使い回す）
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 1000);
+    this.idle = idleGame(this.scene);
+    this.isOpen = false;
+    this.auto = true;
+    this.goal = { yaw: 0.6, tilt: 0.12, zoom: 1, at: new THREE.Vector3() };
+    this.cur = { yaw: 0.6, tilt: 0.12, zoom: 1, at: new THREE.Vector3() };
+    addEventListener('resize', () => { if (this.isOpen) this.layout(); });
+    addEventListener('keydown', (e) => { if (this.isOpen && e.code === 'Escape') this.close(); });
+  }
+
+  // ---- 場面 ----
+  buildStage() {
+    const s = this.scene;
+    // 背景。機体の明るい所も暗い所も見分けられる、中くらいの明るさの灰青
+    const gradient = (top, mid, low) => new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, depthTest: false,
+      uniforms: { top: { value: new THREE.Color(top) }, mid: { value: new THREE.Color(mid) }, low: { value: new THREE.Color(low) } },
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform vec3 top, mid, low; varying vec3 vDir;
+        void main(){ float h = normalize(vDir).y; gl_FragColor = vec4(h > 0.0 ? mix(mid, top, smoothstep(0.0, 0.8, h)) : mix(mid, low, smoothstep(0.0, 0.6, -h)), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.back = gradient(0x2c3440, 0x6d7884, 0x3a424c);
+    this.back.renderOrder = -10;
+    this.back.frustumCulled = false;
+    s.add(this.back);
+
+    // 映り込み用の明るい空
+    const env = new THREE.Scene();
+    env.add(gradient(0xe8eef6, 0x8d959e, 0x4c4a48));
+    const pmrem = new THREE.PMREMGenerator(this.G.renderer);
+    s.environment = pmrem.fromScene(env, 0.02, 0.1, 10).texture;
+    s.environmentIntensity = 0.8;
+    pmrem.dispose();
+
+    s.add(new THREE.HemisphereLight(0xdfe8f4, 0x6a6058, 0.9));
+    this.key = new THREE.DirectionalLight(0xfff2e0, 2.4);
+    this.key.castShadow = true;
+    this.key.shadow.mapSize.set(2048, 2048);
+    this.key.shadow.bias = -0.0008;
+    const rim = new THREE.DirectionalLight(0xbcd4ff, 1.1);
+    rim.position.set(-0.6, 0.5, -0.8);
+    s.add(this.key, this.key.target, rim);
+
+    // 床: 5m ごとの線と、機体を囲む円。遠くは背景に溶ける
+    this.floorU = { size: { value: 10 } };
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: this.floorU,
+      vertexShader: 'varying vec2 vP; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float size; varying vec2 vP;
+        float line(float d, float w){ float f = fwidth(d); return (1.0 - smoothstep(w, w + f * 1.5, abs(d))) * min(1.0, w * 3.0 / f); }
+        void main(){
+          float r = length(vP);
+          vec2 g = abs(fract(vP / 5.0 - 0.5) - 0.5) * 5.0;
+          float l = max(line(g.x, 0.03), line(g.y, 0.03)) * 0.4;
+          l = max(l, line(r - size, size * 0.006));
+          float fade = 1.0 - smoothstep(size * 0.9, size * 3.2, r);
+          gl_FragColor = vec4(mix(vec3(0.10, 0.12, 0.14), vec3(0.55, 0.72, 0.80), l), fade * mix(0.75, 1.0, l));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.floor.renderOrder = -2;
+    this.shade = new THREE.Mesh(this.floor.geometry, new THREE.ShadowMaterial({ opacity: 0.45, depthWrite: false }));
+    this.shade.renderOrder = -1;
+    this.shade.receiveShadow = true;
+    s.add(this.floor, this.shade);
+  }
+
+  // ---- 機体 ----
+  build(entry) {
+    const holder = new THREE.Group();
+    const g = { ...this.idle, scene: holder };
+    let think = null;
+    if (!entry.cls) {
+      const p = new Player(g);     // 組み立てたままの立ち姿（三面図と同じ）
+      for (const f of [...p.legs.map((l) => l.flame), ...p.backFlames]) f.visible = false;
+      p.root.position.set(0, 0, 0);
+    } else {
+      const b = new entry.cls(g);
+      pickVariants(b.root);
+      b.yaw = b.root.rotation.y = 0;
+      b.setState('gallery');       // どの攻撃でもない状態。立ち姿のまま、輪やドリルだけが動く
+      if ('pose' in b) b.pose = 'idle';
+      const flames = [...(b.flames ?? []), ...(b.engines ?? []).map((e) => e.flame)];
+      // 戦闘用の飾り（シールド、防壁ビット、噴射の炎、明かり）は、機体が見やすいように隠す
+      if (b.shieldMesh) b.shieldMesh.visible = false;
+      if (b.shield) b.shield.enabled = false;
+      const lights = [];
+      b.root.traverse((o) => { if (o.isLight) lights.push(o); });
+      for (const l of lights) l.removeFromParent();
+      think = (dt) => {
+        g.time += dt;
+        b.think(dt);
+        b.root.position.x = b.root.position.z = 0;
+        for (const p of b.pods ?? []) if (p.link) p.pg.visible = false;
+        for (const f of flames) f.visible = false;
+      };
+      for (let i = 0; i < 120; i++) think(1 / 30);   // 立ち姿に落ち着くまで進めておく
+    }
+    // 大きさ。光や炎を除いた、塗ってある部品だけで測る
+    holder.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    let reach = 0;
+    const seen = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+    const v = new THREE.Vector3();
+    holder.traverse((o) => {
+      if (!o.isMesh || !o.material.isMeshStandardMaterial || !seen(o)) return;
+      const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+        box.expandByPoint(v);
+        reach = Math.max(reach, Math.hypot(v.x, v.z));
+      }
+    });
+    const floats = box.min.y > 1;
+    const lift = (floats ? FLOAT_GAP : 0) - box.min.y;
+    holder.position.y = lift;
+    return { entry, holder, think, reach, height: box.max.y - box.min.y, bottom: box.min.y + lift, top: box.max.y + lift };
+  }
+
+  show(id) {
+    const entry = this.entries.find((e) => e.info.id === id);
+    if (!this.models.has(id)) this.models.set(id, this.build(entry));
+    if (this.model) this.scene.remove(this.model.holder);
+    const m = this.model = this.models.get(id);
+    this.scene.add(m.holder);
+
+    const size = Math.max(m.reach * 1.15, m.height * 0.45);
+    this.floorU.size.value = size;
+    this.floor.scale.setScalar(size * 7);
+    this.shade.scale.setScalar(size * 7);
+    const far = m.top + m.reach;
+    this.key.position.set(0.55, 0.95, 0.8).normalize().multiplyScalar(far * 2);
+    this.key.target.position.set(0, m.top / 2, 0);
+    const sc = this.key.shadow.camera;
+    sc.left = sc.bottom = -far; sc.right = sc.top = far; sc.near = far * 0.2; sc.far = far * 5;
+    sc.updateProjectionMatrix();
+    this.key.shadow.normalBias = far * 0.004;
+
+    for (const b of this.el.list.children) b.setAttribute('aria-pressed', b.dataset.id === id);
+    const i = entry.info;
+    this.el.name.textContent = i.name;
+    this.el.name.style.color = i.color;
+    this.el.title.textContent = i.title;
+    this.el.size.textContent = `全高 約${Math.round(m.height)}m（床の線は 5m おき）`;
+    this.el.text.textContent = i.blurb;
+    this.el.info.scrollTop = 0;
+    this.fit();
+    this.layout();
+    Object.assign(this.cur, { zoom: 1 });
+    this.cur.at.copy(this.goal.at);
+  }
+
+  // 全身が入る位置に戻す（向きはそのまま）
+  fit() {
+    this.goal.zoom = 1;
+    this.goal.at.set(0, (this.model.bottom + this.model.top) / 2, 0);
+  }
+
+  // ---- 画面 ----
+  open(onClose) {
+    if (!this.back) this.buildStage();
+    this.onClose = onClose;
+    this.isOpen = true;
+    const G = this.G;
+    G.ui.screen(`
+      <div class="gallery">
+        <div class="gal-stage"></div>
+        <div class="gal-side"><h2>図鑑</h2><div class="gal-list"></div><button class="btn gal-back">戻る</button></div>
+        <div class="gal-view"></div>
+        <div class="gal-bar"></div>
+        <div class="gal-info"><div class="gal-name"></div><div class="gal-title"></div><div class="gal-size"></div><p></p>
+          <div class="gal-help"><span class="pc">ドラッグで回す / ホイールで拡大 / 右ドラッグで位置をずらす</span><span class="sp">なぞって回す / 2本指で拡大と移動</span></div></div>
+      </div>`);
+    const $ = (q) => G.ui.el.screen.querySelector(q);
+    this.el = {
+      root: $('.gallery'), stage: $('.gal-stage'), list: $('.gal-list'), view: $('.gal-view'), bar: $('.gal-bar'),
+      info: $('.gal-info'), name: $('.gal-name'), title: $('.gal-title'), size: $('.gal-size'), text: $('.gal-info p'),
+    };
+    const button = (parent, text, fn) => {
+      const b = document.createElement('button');
+      b.className = 'gal-btn';
+      b.textContent = text;
+      b.addEventListener('click', fn);
+      parent.appendChild(b);
+      return b;
+    };
+    for (const { info } of this.entries) {
+      const b = button(this.el.list, info.name, () => { G.sound.play('ui'); this.show(info.id); });
+      b.dataset.id = info.id;
+      b.style.setProperty('--c', info.color);
+    }
+    for (const [label, yaw] of VIEWS) button(this.el.bar, label, () => { this.setAuto(false); this.turnTo(yaw); });
+    button(this.el.bar, '全身', () => { this.goal.tilt = 0.12; this.fit(); });
+    this.el.auto = button(this.el.bar, '自動回転', () => this.setAuto(!this.auto));
+    this.el.infoBtn = button(this.el.bar, '説明', () => this.setInfo(!this.infoOn));
+    $('.gal-back').addEventListener('click', () => { G.sound.play('ui'); this.close(); });
+    this.bindPointer(this.el.stage);
+    this.setAuto(true);
+    this.setInfo(this.infoOn ?? true);
+
+    G.renderer.toneMappingExposure = 1;
+    if (G.bloom) G.bloom.threshold = 1.8;
+    this.show(this.model?.entry.info.id ?? PLAYER_INFO.id);
+  }
+
+  close() {
+    this.isOpen = false;
+    const { renderer, bloom, world } = this.G;
+    renderer.toneMappingExposure = world.theme.exposure;
+    if (bloom) bloom.threshold = world.theme.bloom ?? 1.6;
+    this.onClose();
+  }
+
+  setAuto(on) { this.auto = on; this.el.auto.setAttribute('aria-pressed', on); }
+  setInfo(on) {
+    this.infoOn = on;
+    this.el.infoBtn.setAttribute('aria-pressed', on);
+    this.el.root.classList.toggle('noinfo', !on);
+    if (this.model) this.layout();
+  }
+  turnTo(yaw) {
+    this.goal.yaw = this.cur.yaw + angleDiff(this.cur.yaw, yaw);
+    this.goal.tilt = 0.03;
+  }
+
+  // 一覧と説明のあいだの空いた所（.gal-view）に機体が収まるよう、カメラの中心と距離を決める
+  layout() {
+    const r = this.el.view.getBoundingClientRect(), w = innerWidth, h = innerHeight, m = this.model;
+    const cam = this.camera;
+    cam.aspect = w / h;
+    cam.setViewOffset(w, h, w / 2 - (r.left + r.width / 2), h / 2 - (r.top + r.height / 2), w, h);
+    const t = Math.tan(FOV * Math.PI / 360);
+    const forH = (m.height / 2 + m.reach * 0.08) / (t * r.height / h), forW = m.reach / (t * w / h * r.width / w);
+    this.dist = Math.max(forH + m.reach * 0.65, forW + m.reach * 0.2) * 1.02;
+  }
+
+  // 1本指（左ドラッグ）で回し、2本指（右ドラッグ・Shift）でずらす。つまむかホイールで拡大
+  bindPointer(el) {
+    const pts = new Map();
+    const pair = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; };
+    el.addEventListener('pointerdown', (e) => {
+      if (pts.size >= 2) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey });
+      el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener('pointermove', (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      const before = pts.size === 2 ? pair() : null;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      if (before) {
+        const now = pair();
+        if (now.d > 1) this.zoomBy(before.d / now.d);
+        this.pan(now.x - before.x, now.y - before.y);
+      } else if (p.pan) this.pan(dx, dy);
+      else this.rotate(-dx * 0.008, dy * 0.006);
+    });
+    const end = (e) => pts.delete(e.pointerId);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomBy(Math.exp(clamp(e.deltaY, -120, 120) * 0.0015)); }, { passive: false });
+  }
+  rotate(yaw, tilt) {
+    if (this.auto) this.setAuto(false);
+    this.goal.yaw += yaw;
+    this.goal.tilt = clamp(this.goal.tilt + tilt, ...TILT);
+  }
+  zoomBy(k) { this.goal.zoom = clamp(this.goal.zoom * k, ...ZOOM); }
+  // 画面で動かした分だけ、見ている点をずらす（機体の外までは行かない）
+  pan(dx, dy) {
+    const m = this.model, at = this.goal.at;
+    const k = 2 * Math.tan(FOV * Math.PI / 360) * this.dist * this.goal.zoom / innerHeight;
+    at.x -= Math.cos(this.cur.yaw) * dx * k;
+    at.z += Math.sin(this.cur.yaw) * dx * k;
+    at.y = clamp(at.y + dy * k, m.bottom, m.top);
+    const r = Math.hypot(at.x, at.z);
+    if (r > m.reach) { at.x *= m.reach / r; at.z *= m.reach / r; }
+  }
+
+  update(dt) {
+    const m = this.model, c = this.cur, g = this.goal, down = (k) => this.G.input.isDown(k);
+    m.think?.(dt);
+    const kx = down('ArrowRight') - down('ArrowLeft'), ky = down('ArrowUp') - down('ArrowDown');
+    if (kx || ky) this.rotate(kx * dt * 1.8, ky * dt * 1.2);
+    if (this.auto) g.yaw += dt * TURN;
+    // 回し続けても数が大きくなりすぎないように、一周ごとに戻す
+    if (Math.abs(g.yaw) > TAU) { const n = Math.trunc(g.yaw / TAU) * TAU; g.yaw -= n; c.yaw -= n; }
+    c.yaw = damp(c.yaw, g.yaw, 12, dt);
+    c.tilt = damp(c.tilt, g.tilt, 12, dt);
+    c.zoom = damp(c.zoom, g.zoom, 12, dt);
+    c.at.lerp(g.at, 1 - Math.exp(-12 * dt));
+    const d = this.dist * c.zoom, cam = this.camera;
+    cam.position.set(
+      c.at.x + Math.sin(c.yaw) * Math.cos(c.tilt) * d,
+      c.at.y + Math.sin(c.tilt) * d,
+      c.at.z + Math.cos(c.yaw) * Math.cos(c.tilt) * d,
+    );
+    cam.lookAt(c.at);
+    cam.near = d * 0.02;
+    cam.far = d * 12;
+    cam.updateProjectionMatrix();
+    this.back.position.copy(cam.position);
+    this.back.scale.setScalar(d);
+  }
+}
