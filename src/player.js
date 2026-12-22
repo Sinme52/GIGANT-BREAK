@@ -38,6 +38,9 @@ export const P = {
   HOP_MAX_V: 38,        // 高い所の部位へ跳び上がる速さの上限
 };
 
+// 立ち姿の股・膝・足首の前後の曲げ（blender/player.py の LEG_BEND と同じ。側面図の膝の曲がり）
+const LEG_BEND = [-0.12, 0.26, -0.14];
+
 export class Player {
   constructor(G) {
     this.G = G;
@@ -97,6 +100,7 @@ export class Player {
       // 足は水平に戻す
       const ankle = group(knee, 0, -1.62, -0.118);
       ankle.rotation.z = -s * 0.24;
+      ankle.rotation.x = LEG_BEND[2];
       if (hasPiece('pl_foot')) attach(ankle, 'pl_foot');   // Meshy 版（?models=meshy）には足の部品がない
       // かかとの噴射
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.2, 8), glow(0x60a8ff, 0.8));
@@ -113,13 +117,13 @@ export class Player {
     attach(group(torso, 0.649, 0.885, -0.118), 'pl_shoulder_L');
     attach(group(torso, -0.649, 0.885, -0.118), 'pl_shoulder_R');
     // 腰の推進器の炎（回避のときに噴く）と、推進器の上から出るミサイル。
-    // 推進器の噴射口は後ろで少し下を向く（blender/player.py の推進器と同じ位置）
+    // 推進器の噴射口は後ろ下を向く（blender/player.py の推進器と同じ位置。側面図の向き）
     this.backFlames = [];
     this.podMuzzles = [];
-    const tilt = 0.14;
+    const tilt = 0.273;
     for (const s of [-1, 1]) {
       const f = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.0, 10), glow(0x60a8ff, 0.85));
-      f.position.set(s * 0.826, -0.13 - 1.0 * Math.sin(tilt), -1.133 - 1.0 * Math.cos(tilt));
+      f.position.set(s * 0.826, -0.38 - 1.0 * Math.sin(tilt), -1.24 - 1.0 * Math.cos(tilt));
       f.rotation.x = -(Math.PI / 2 + tilt);
       pelvis.add(f);
       this.backFlames.push(f);
@@ -427,10 +431,10 @@ export class Player {
     this.body.rotation.z = damp(this.body.rotation.z, clamp(-sideV * 0.25, -0.4, 0.4), 10, dt);
     if (this.grounded && hs > 1) this.walkPhase += dt * hs * 0.55;
     const sw = this.grounded ? Math.sin(this.walkPhase) * clamp(hs / P.MAX_SPEED, 0, 1) * 0.7 : 0.3;
-    this.legs[0].hip.rotation.x = damp(this.legs[0].hip.rotation.x, this.grounded ? sw : -0.5, 12, dt);
-    this.legs[1].hip.rotation.x = damp(this.legs[1].hip.rotation.x, this.grounded ? -sw : -0.2, 12, dt);
-    this.legs[0].knee.rotation.x = damp(this.legs[0].knee.rotation.x, this.grounded ? Math.max(0, -sw) * 0.8 : 0.9, 12, dt);
-    this.legs[1].knee.rotation.x = damp(this.legs[1].knee.rotation.x, this.grounded ? Math.max(0, sw) * 0.8 : 0.5, 12, dt);
+    this.legs[0].hip.rotation.x = damp(this.legs[0].hip.rotation.x, LEG_BEND[0] + (this.grounded ? sw : -0.5), 12, dt);
+    this.legs[1].hip.rotation.x = damp(this.legs[1].hip.rotation.x, LEG_BEND[0] + (this.grounded ? -sw : -0.2), 12, dt);
+    this.legs[0].knee.rotation.x = damp(this.legs[0].knee.rotation.x, LEG_BEND[1] + (this.grounded ? Math.max(0, -sw) * 0.8 : 0.9), 12, dt);
+    this.legs[1].knee.rotation.x = damp(this.legs[1].knee.rotation.x, LEG_BEND[1] + (this.grounded ? Math.max(0, sw) * 0.8 : 0.5), 12, dt);
     const jets = this.hovering || this.dashT > 0 || (!this.grounded && !this.latched);
     const fl = 0.6 + Math.random() * 0.5;
     for (const l of this.legs) { l.flame.visible = jets; l.flame.scale.set(1, fl * (this.hovering ? 1.6 : 1), 1); }
