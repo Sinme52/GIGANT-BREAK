@@ -171,14 +171,17 @@ body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; 
 .gallery.noinfo .gal-info { display: none; }
 .gal-stage { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; }
 .gal-stage:active { cursor: grabbing; }
-.gallery.art .gal-stage { background: #14181e; }
+.gal-art { position: absolute; overflow: hidden; background: #14181e; pointer-events: none; }
+/* 三面図の地の色に近い灰色。余白が絵とつながって見える */
+.gallery.with-model .gal-art { background: #b4b4b4; color: #14181e; border: 1px solid rgba(255,255,255,.25); }
+.gallery:not(.with-art) .gal-art { display: none; }
 .gal-stage img { position: absolute; display: block; max-width: none; visibility: hidden; pointer-events: none; -webkit-user-drag: none; }
 .gal-stage img.ready { visibility: visible; }
 .gal-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; opacity: .8; pointer-events: none; }
-.gallery.art .gal-btn, .gallery.art .gal-back, .gallery.art .gal-info { background: rgba(10,13,20,.9); }
-.gallery.art .gal-btn[aria-pressed=true] { background: rgba(84,98,124,.96); }
-.gallery.art .gal-caption { padding: 6px 10px; background: rgba(10,13,20,.9); }
-.gallery.art .for-model, .gallery:not(.art) .for-art, .gal-btn[hidden] { display: none; }
+.gallery:not(.with-model) .gal-btn, .gallery:not(.with-model) .gal-back, .gallery:not(.with-model) .gal-info { background: rgba(10,13,20,.9); }
+.gallery:not(.with-model) .gal-btn[aria-pressed=true] { background: rgba(84,98,124,.96); }
+.gallery:not(.with-model) .gal-caption { padding: 6px 10px; background: rgba(10,13,20,.9); }
+.gallery:not(.with-model) .for-model, .gallery.with-model .for-art-only, .gallery:not(.with-art) .for-art, .gal-btn[hidden] { display: none; }
 .gal-tabs { grid-area: tabs; display: flex; justify-content: center; gap: 6px; z-index: 1; }
 .gal-caption { align-self: center; margin-right: 8px; font-size: 13px; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
 .gal-caption:empty { display: none; }

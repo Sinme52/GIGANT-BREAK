@@ -274,7 +274,7 @@ function frame(now) {
   if (G.state === 'paused') dt = 0;
   step(dt, rdt);
   const view = G.state === 'gallery' ? G.gallery : G;
-  if (view === G.gallery && view.kind === 'art') { /* 絵が画面を覆っているので、3D は描かない */ } else if (composer) {
+  if (view === G.gallery && !view.showsModel) { /* 絵が画面を覆っているので、3D は描かない */ } else if (composer) {
     renderPass.scene = view.scene;
     renderPass.camera = view.camera;
     composer.render(rdt);
