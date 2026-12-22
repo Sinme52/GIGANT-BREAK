@@ -116,10 +116,12 @@ def onface(K, c, n, up=(0, 0, 1)):
     return K.at(M(((x.x, y.x, n.x, c.x), (x.y, y.y, n.y, c.y), (x.z, y.z, n.z, c.z), (0, 0, 0, 1))))
 
 
-def finalize(K, MT, KPX, origins, prefix):
+def finalize(K, MT, KPX, origins, prefix, sharp=50, flat=0):
     """骨ごとの bmesh を、原点を引いて縮め、材質を付けたオブジェクトにする。"""
     for name, b in K.b.items():
         bmesh.ops.remove_doubles(b, verts=b.verts, dist=.05)
+        if flat:   # ほぼ平らに並ぶ面を1枚にまとめて軽くする（度）
+            bmesh.ops.dissolve_limit(b, angle_limit=math.radians(flat), use_dissolve_boundaries=False, verts=b.verts, edges=b.edges, delimit={'MATERIAL'})
         o = V(origins.get(name, (0, 0, 0)))
         bmesh.ops.transform(b, matrix=M.Scale(KPX, 4) @ M.Translation(-o), verts=b.verts)
         me = bpy.data.meshes.new(name); b.to_mesh(me); b.free()
@@ -128,7 +130,7 @@ def finalize(K, MT, KPX, origins, prefix):
         for i in used:
             me.materials.append(MT[kit.MATS[i]])
         me.polygons.foreach_set('material_index', [remap[i] for i in mi])
-        me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(50))
+        me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(sharp))
         ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob)
         w = ob.modifiers.new('w', 'WEIGHTED_NORMAL'); w.weight = 100; w.keep_sharp = True
         bpy.context.view_layer.objects.active = ob; bpy.ops.object.modifier_apply(modifier='w')

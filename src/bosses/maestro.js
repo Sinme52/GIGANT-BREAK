@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Boss } from '../boss.js';
 import { Hittable } from '../combat.js';
-import { attach, findMesh } from '../models.js';
+import { attach, findMesh, hasPiece } from '../models.js';
 import { mat, glow, box, cyl, group, sphere, rand, damp, clamp, yawTo, hdist, TAU } from '../util.js';
 
 // マエストロ: 空に浮かぶ指揮官機。自分では戦わず、ドローンと砲台を「指揮」する。臆病で尊大。
@@ -21,6 +21,19 @@ export const MAESTRO_INFO = {
     { part: 'engine', line: 'シールドが消えた！ 腰の左右の格納ポッドを壊して引きずり下ろせ！' },
     { part: 'turrets', line: '輪の下のビーム砲台を潰せ。' },
   ],
+};
+
+// 関節の位置と、三面図の姿勢の角度（blender/maestro.py の定数と同じ値にする）
+const JOINTS = {
+  head: [0, 3.3, 0], shoulder: [5.37, 0.66, -0.86], uarm: 4.7, farm: 4.57,
+  sh: { 1: [0.10, 0.227], '-1': [-0.36, -0.22] }, el: { 1: [-0.56, 0.18], '-1': [-0.33, -0.18] }, // 左 1 / 右 -1 の [x, z]
+  baton: [0, -1.1, 0.53, 1.03, 0, 0.5], rings: [-4.8, -7.15, -8.7], ribOpen: 0.55,
+};
+// 前の版（?models=meshy）の関節
+const JOINTS_OLD = {
+  head: [0, 3.7, 0.2], shoulder: [4.6, 2.0, 0], uarm: 5.6, farm: 3.7,
+  sh: { 1: [-0.1, 0.33], '-1': [-0.15, -0.33] }, el: { 1: [-0.2, 0.22], '-1': [-0.25, -0.22] },
+  baton: [0, -0.9, 0.55, 0, 0, 0.35], rings: [-4.8, -7.2, -8.8], ribOpen: 0.8,
 };
 
 const LINES = {
@@ -132,6 +145,8 @@ export class Maestro extends Boss {
     const body = this.disc = group(this.root, 0, 0, 0);
     const hullMeshes = [attach(body, 'mae_body')];
     // 胸と、肋骨の中の核（前からだけ見える）
+    const isNew = hasPiece('mae_pad_L');
+    const J = this.J = isNew ? JOINTS : JOINTS_OLD;
     const chest = this.dome = group(body, 0, 5.6, 0);
     const corePiece = attach(chest, 'mae_core');
     this.coreGlow = findMesh(corePiece, (m) => m.material.emissive.getHex() !== 0);
@@ -143,26 +158,31 @@ export class Maestro extends Boss {
       hullMeshes.push(attach(rg, s > 0 ? 'mae_rib_L' : 'mae_rib_R'));
       this.ribs.push({ rg, s });
     }
-    const head = this.head = group(chest, 0, 3.7, 0.2);
+    const head = this.head = group(chest, ...J.head);
     hullMeshes.push(attach(head, 'mae_head'));
     // 腕（右手に指揮棒）
     const arm = (s) => {
-      const sh = group(chest, s * 4.6, 2.0, 0, 0, 0, s * 0.33);
-      const meshes = [attach(sh, s > 0 ? 'mae_uarm_L' : 'mae_uarm_R')];
-      const el = group(sh, 0, -5.6, 0, 0, 0, s * 0.22);
-      meshes.push(attach(el, 'mae_farm'));
-      const hand = group(el, 0, -3.7, 0);
-      meshes.push(attach(hand, s > 0 ? 'mae_hand_L' : 'mae_hand_R'));
-      return { sh, el, hand, s };
+      const side = s > 0 ? 'L' : 'R';
+      const at = [s * J.shoulder[0], J.shoulder[1], J.shoulder[2]];
+      const sh = group(chest, ...at, J.sh[s][0], 0, J.sh[s][1]);
+      attach(sh, 'mae_uarm_' + side);
+      const el = group(sh, 0, -J.uarm, 0, J.el[s][0], 0, J.el[s][1]);
+      attach(el, isNew ? 'mae_farm_' + side : 'mae_farm');
+      const hand = group(el, 0, -J.farm, 0);
+      attach(hand, 'mae_hand_' + side);
+      // 肩当ては腕と別に、腕の動きへ半分だけついていく
+      const pad = group(chest, ...at);
+      if (isNew) hullMeshes.push(attach(pad, 'mae_pad_' + side));
+      return { sh, el, hand, pad, s };
     };
     this.armL = arm(1);
     this.armR = arm(-1);
     for (const a of [this.armL, this.armR]) a.sh.traverse((o) => { if (o.isMesh && !hullMeshes.includes(o)) hullMeshes.push(o); });
-    const baton = this.baton = group(this.armR.hand, 0, -0.9, 0.55, 0, 0, 0.35);
+    const baton = this.baton = group(this.armR.hand, ...J.baton);
     hullMeshes.push(attach(baton, 'mae_baton'));
-    this.batonTip = sphere(baton, 0.45, glow(0xffffff), 0, 6.3, 0, 8);
+    this.batonTip = sphere(baton, 0.24, glow(0xffffff), 0, 6.3, 0, 8);
     // 下の3つの輪（交互に回る）
-    this.rings = [-4.8, -7.2, -8.8].map((y, i) => {
+    this.rings = J.rings.map((y, i) => {
       const rg = group(body, 0, y, 0);
       hullMeshes.push(attach(rg, 'mae_ring' + (i + 1)));
       return rg;
@@ -172,7 +192,7 @@ export class Maestro extends Boss {
     this.rimLights = [];
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * TAU;
-      const l = sphere(this.rings[0], 0.28, pink, Math.sin(a) * 6.95, 0, Math.cos(a) * 6.95, 6);
+      const l = sphere(this.rings[0], 0.2, pink, Math.sin(a) * 6.68, 0, Math.cos(a) * 6.68, 6);
       l.castShadow = false;
       this.rimLights.push(l);
     }
@@ -184,7 +204,7 @@ export class Maestro extends Boss {
         { obj: body, off: new THREE.Vector3(0, -0.4, 0), r: 3.0 },
         { obj: body, off: new THREE.Vector3(0, -5, 0), r: 2.2 },
         { obj: body, off: new THREE.Vector3(0, -8.3, 0), r: 1.5 },
-        { obj: head, off: new THREE.Vector3(0, 1.6, 0.2), r: 1.7 },
+        { obj: head, off: new THREE.Vector3(0, 1.8, 0.8), r: 1.7 },
         { obj: this.armL.sh, off: new THREE.Vector3(0.7, 0.5, 0), r: 2.2 },
         { obj: this.armR.sh, off: new THREE.Vector3(-0.7, 0.5, 0), r: 2.2 },
       ],
@@ -195,7 +215,7 @@ export class Maestro extends Boss {
     const tMeshes = [];
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * TAU + Math.PI / 4;
-      const tg = group(this.rings[0], Math.sin(a) * 6.6, -0.45, Math.cos(a) * 6.6);
+      const tg = group(this.rings[0], Math.sin(a) * 6.3, -0.45, Math.cos(a) * 6.3);
       tMeshes.push(attach(tg, 'mae_turret'));
       const tip = group(tg, 0, -1.6, 0);
       this.turrets.push(tip);
@@ -210,7 +230,7 @@ export class Maestro extends Boss {
     this.engines = [];
     for (const s of [-1, 1]) {
       const eg = group(body, s * 4.6, -0.6, 0);
-      const em = [attach(eg, 'mae_clam')];
+      const em = [attach(eg, isNew ? (s > 0 ? 'mae_clam_L' : 'mae_clam_R') : 'mae_clam')];
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.7, 3.5, 12), glow(0xff70d8, 0.6));
       flame.rotation.x = Math.PI;
       flame.position.y = -4.6;
@@ -269,9 +289,9 @@ export class Maestro extends Boss {
 
     this.addPart({
       name: 'core', label: '指揮核', isCore: true, meshes: [corePiece], hp: 1, breakable: false, listed: false,
-      colliders: [{ obj: chest, off: new THREE.Vector3(0, 0.5, 1.0), r: 2.2 }],
+      colliders: [{ obj: chest, off: new THREE.Vector3(0, -0.6, 1.6), r: 2.2 }],
     });
-    this.coreAnchor = group(chest, 0, 0.5, 4.5);
+    this.coreAnchor = group(chest, 0, -0.5, 4.6);
   }
 
   get podsAlive() { return this.pods.filter((p) => !p.part.broken).length; }
@@ -443,12 +463,16 @@ export class Maestro extends Boss {
     // 右腕で指揮棒を振る。左腕は拍子をとる
     const bt = G.time * (conduct ? 4 + conduct : 1);
     const limp = this.down ? 1 : 0;
-    const rA = this.armR, lA = this.armL;
-    rA.sh.rotation.x = damp(rA.sh.rotation.x, limp ? 0.15 : conduct ? -1.1 + Math.sin(bt) * 0.45 : -0.15 + Math.sin(G.time * 0.7) * 0.05, 8, dt);
-    rA.sh.rotation.z = damp(rA.sh.rotation.z, -0.33 + (conduct && !limp ? Math.cos(bt * 0.5) * 0.35 - 0.2 : 0), 8, dt);
-    rA.el.rotation.x = damp(rA.el.rotation.x, limp ? 0 : conduct ? -0.8 + Math.sin(bt + 0.6) * 0.4 : -0.25, 8, dt);
-    lA.sh.rotation.x = damp(lA.sh.rotation.x, limp ? 0.15 : conduct ? -0.6 + Math.sin(bt * 0.5) * 0.25 : -0.1, 5, dt);
-    lA.el.rotation.x = damp(lA.el.rotation.x, limp ? 0 : conduct ? -0.7 : -0.2, 5, dt);
+    const rA = this.armR, lA = this.armL, J = this.J;
+    rA.sh.rotation.x = damp(rA.sh.rotation.x, limp ? 0.15 : conduct ? -1.1 + Math.sin(bt) * 0.45 : J.sh[-1][0] + Math.sin(G.time * 0.7) * 0.05, 8, dt);
+    rA.sh.rotation.z = damp(rA.sh.rotation.z, J.sh[-1][1] + (conduct && !limp ? Math.cos(bt * 0.5) * 0.35 - 0.2 : 0), 8, dt);
+    rA.el.rotation.x = damp(rA.el.rotation.x, limp ? 0 : conduct ? -0.8 + Math.sin(bt + 0.6) * 0.4 : J.el[-1][0], 8, dt);
+    lA.sh.rotation.x = damp(lA.sh.rotation.x, limp ? 0.15 : conduct ? -0.6 + Math.sin(bt * 0.5) * 0.25 : J.sh[1][0], 5, dt);
+    lA.el.rotation.x = damp(lA.el.rotation.x, limp ? 0 : conduct ? -0.7 : J.el[1][0], 5, dt);
+    for (const a of [rA, lA]) {
+      a.pad.rotation.x = (a.sh.rotation.x - J.sh[a.s][0]) * 0.5;
+      a.pad.rotation.z = (a.sh.rotation.z - J.sh[a.s][1]) * 0.5;
+    }
     this.head.rotation.x = damp(this.head.rotation.x, limp ? 0.5 : conduct ? Math.sin(bt * 0.5) * 0.1 : 0, 4, dt);
 
     // ポッドの周回とリンク
@@ -470,7 +494,7 @@ export class Maestro extends Boss {
     }
     // 肋骨の開閉
     const open = this.down ? 1 : 0;
-    for (const r of this.ribs) r.rg.rotation.y = damp(r.rg.rotation.y, r.s * open * 0.8, 3, dt);
+    for (const r of this.ribs) r.rg.rotation.y = damp(r.rg.rotation.y, r.s * open * this.J.ribOpen, 3, dt);
     this.coreGlow.material.emissiveIntensity = this.coreGlowBase * ((this.down ? 3 : 1) + Math.sin(G.time * 6) * 0.3);
     const blink = Math.floor(G.time * 6);
     this.rimLights.forEach((l, i) => { l.visible = this.down ? (blink + i) % 2 === 0 : (blink + i) % 4 !== 0; });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // Blender で作ったモデル（models/*.glb）を読み込み、部品ごとに取り出せるようにする。
 // 部品の原点はゲーム側の関節（Group）の位置に合わせてあるので、関節に add するだけで組み上がる。
@@ -49,6 +50,7 @@ const ALT = new URLSearchParams(location.search).get('models');
 export async function loadModels(base = './models/', onProgress = () => {}) {
   if (ALT === 'meshy') base = base.replace(/models\/$/, 'models-meshy/');
   const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);   // 形のデータを圧縮した機体（tools/pack.mjs）を読む
   const texLoader = new THREE.TextureLoader();
   let done = 0;
   await Promise.all(FILES.map(async (name) => {
