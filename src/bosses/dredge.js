@@ -413,7 +413,7 @@ export class Dredge extends Boss {
     const g = 30;
     const vel = new THREE.Vector3((target.x - from.x) / T, (target.y - from.y + 0.5 * g * T * T) / T, (target.z - from.z) / T);
     const marker = G.fx.marker(target, blast, T, 0xff4020);
-    G.combat.shell({ pos: from, vel, grav: g, r: 1.1, dmg, blast, color: 0xc08040, trail: 0x9a8466, marker, size: 1.0, life: T + 1 });
+    G.combat.shell({ pos: from, vel, grav: g, r: 1.1, dmg, blast, look: 'rock', color: 0xc08040, trail: 0x9a8466, marker, size: 1.0, life: T + 1 });
   }
 
   chooseAttack(dist) {

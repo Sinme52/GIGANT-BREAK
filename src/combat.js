@@ -27,8 +27,34 @@ export class Hittable {
   hit(dmg, point, dir) { this.hp -= dmg; return dmg; }
 }
 
-// 光る弾
-const orbGeo = new THREE.SphereGeometry(1, 10, 8);
+// 敵の弾の絵。当たり判定の球（半径 r）より光がひと回り大きく見えるように重ねる
+//   fire 炎をまとった砲弾 / tracer 細い曳光弾 / plasma 電撃をまとった光の弾 / rock 焼けた岩
+function shellArt(fx, h) {
+  const { pos, vel, r, color } = h;
+  const tail = (art, len, width, gain) => {
+    const a = fx.sprite(pos, { art, axis: vel, s0: width, stretch: len / width, color, gain });
+    a.back = len * 0.36; // 絵の頭（右寄り）を弾の中心に合わせるため、後ろへずらす
+    return a;
+  };
+  if (h.look === 'tracer') return [
+    tail('tracer', r * 18, r * 7, 5),
+    fx.sprite(pos, { art: 'glow', s0: r * 5, color, gain: 2.2, alpha: 0.8 }),
+  ];
+  if (h.look === 'rock') return [
+    fx.sprite(pos, { art: 'rock', s0: r * 4.4, color: 0xff6a18, gain: 1.7, rot: rand(0, 6.28), spin: rand(3, 6) * (Math.random() < 0.5 ? 1 : -1) }),
+    fx.sprite(pos, { art: 'glow', s0: r * 6, color: 0xff7a20, gain: 1, alpha: 0.5 }),
+  ];
+  if (h.look === 'plasma') return [
+    tail('plasmaTail', r * 13, r * 6.5, 2.8),
+    fx.sprite(pos, { art: 'orb', s0: r * 5.6, color, gain: 3.6, cover: 0.75, rot: rand(0, 6.28), spin: 7 }),
+    fx.sprite(pos, { art: 'glow', s0: r * 7, color, gain: 1.2, alpha: 0.5 }),
+  ];
+  return [
+    tail('fireTail', r * 15, r * 7, 3.2),
+    fx.sprite(pos, { art: 'fireball', s0: r * 5.6, color, gain: 3.6, cover: 0.75, rot: rand(0, 6.28), spin: 5 }),
+    fx.sprite(pos, { art: 'glow', s0: r * 8, color, gain: 1.2, alpha: 0.5 }),
+  ];
+}
 const tracerGeo = new THREE.BoxGeometry(1, 1, 1);
 
 export class Combat {
@@ -80,48 +106,64 @@ export class Combat {
   }
 
   // ---- 敵の攻撃 ----
-  // 弾（直進または放物線）。blast > 0 なら着弾で爆発
+  // 弾（直進または放物線）。blast > 0 なら着弾で爆発。look で絵を選ぶ
   shell(o) {
-    const mesh = new THREE.Mesh(orbGeo, glow(o.color ?? 0xff4020));
-    mesh.scale.setScalar(o.r ?? 0.6);
-    mesh.position.copy(o.pos);
-    this.G.scene.add(mesh);
     const h = {
       type: 'shell', pos: o.pos.clone(), vel: o.vel.clone(), grav: o.grav ?? 0, r: o.r ?? 0.6, dmg: o.dmg ?? 10,
-      blast: o.blast ?? 0, life: o.life ?? 6, mesh, trail: o.trail, marker: o.marker, size: o.size ?? 1,
-      ground: o.ground ?? 0, onLand: o.onLand,
+      blast: o.blast ?? 0, life: o.life ?? 6, trail: o.trail, marker: o.marker, size: o.size ?? 1,
+      ground: o.ground ?? 0, onLand: o.onLand, color: o.color ?? 0xff4020, look: o.look ?? 'fire', puffT: 0,
     };
+    h.art = shellArt(this.G.fx, h);
     this.hazards.push(h);
     return h;
   }
+  // 弾の絵を当たった所の爆発の種類に対応させる
+  shellBoom(h, pos, size) {
+    this.G.fx.explosion(pos, size, h.look === 'plasma' ? 'plasma' : h.look === 'rock' ? 'rock' : 'fire', h.color);
+  }
+  // 爆発しない弾が当たった所の、小さな閃光
+  shellHit(h, pos) {
+    const fx = this.G.fx;
+    fx.sprite(pos, { art: h.look === 'plasma' ? 'orb' : 'muzzle', life: 0.16, s0: h.r * 5, s1: h.r * 10, ease: 2, rot: rand(0, 6.28), color: h.color, gain: 3 });
+    fx.sparks(pos, h.color, 4, 14, 0.4);
+  }
+  dropShell(h) {
+    for (const a of h.art) a.remove();
+    if (h.marker) h.marker.dead = true;
+  }
   // 地面を広がる衝撃波。ジャンプで越えられる
   ring(o) {
-    const mesh = this.G.fx.ringMesh(o.color ?? 0xffb070);
-    const h = { type: 'ring', c: o.pos.clone(), r: o.r0 ?? 1, speed: o.speed ?? 30, maxR: o.maxR ?? 45, height: o.height ?? 2.2, dmg: o.dmg ?? 18, mesh, hit: false };
+    const color = o.color ?? 0xffa050;
+    const mesh = this.G.fx.shockwave(color);
+    const h = { type: 'ring', c: o.pos.clone(), r: o.r0 ?? 1, speed: o.speed ?? 30, maxR: o.maxR ?? 45, height: o.height ?? 2.2, dmg: o.dmg ?? 18, mesh, color, hit: false };
     this.hazards.push(h);
     return h;
   }
   // ビーム。warn 秒の予告のあと fire 秒照射。ends(t) が [始点, 終点] を返す
   beam(o) {
+    const color = o.color ?? 0xff60c0;
     const warnMesh = this.G.fx.beamMesh(o.warnColor ?? 0xff2020, 0.15);
-    const fireMesh = this.G.fx.beamMesh(o.color ?? 0xff60c0, o.width ?? 1.5);
+    const fireMesh = this.G.fx.beamSprite(color);
     fireMesh.visible = false;
-    const h = { type: 'beam', t: 0, warn: o.warn ?? 1, fire: o.fire ?? 1, ends: o.ends, width: o.width ?? 1.5, dmg: o.dmg ?? 20, warnMesh, fireMesh, sounded: false, onFire: o.onFire };
+    const h = { type: 'beam', t: 0, warn: o.warn ?? 1, fire: o.fire ?? 1, ends: o.ends, width: o.width ?? 1.5, dmg: o.dmg ?? 20, warnMesh, fireMesh, color, sounded: false, onFire: o.onFire };
     this.hazards.push(h);
     return h;
   }
   // 地面を走る三日月の斬撃。低いのでジャンプで越えられる
   wave(o) {
-    const g = new THREE.Group();
-    const m = new THREE.Mesh(new THREE.TorusGeometry(o.width / 2, 0.5, 6, 24, Math.PI), glow(o.color ?? 0x60f0ff, 0.85));
-    m.rotation.x = -Math.PI / 2;
-    m.scale.set(1, 1, 3);
-    m.position.y = 1.2;
-    g.add(m);
+    const color = o.color ?? 0x40d0ff;
+    const w = o.width ?? 14, height = o.height ?? 3;
+    const g = this.G.fx.slashWave(color);
+    const { blade, wall } = g.userData;
+    // 絵の三日月は上が進む側なので半回転して +Z に向ける
+    blade.rotation.y = Math.PI;
+    blade.scale.set(w * 1.25, 1, w * 0.72);
+    blade.position.set(0, 0.9, -w * 0.2);
+    wall.scale.set(w * 0.55, height * 1.5, w * 0.38);
+    wall.position.set(0, 0, -w * 0.3);
     g.position.copy(o.pos);
-    g.rotation.y = Math.atan2(o.dir.x, o.dir.z) + Math.PI / 2;
-    this.G.scene.add(g);
-    const h = { type: 'wave', pos: o.pos.clone(), dir: o.dir.clone().setY(0).normalize(), speed: o.speed ?? 45, width: o.width ?? 14, height: o.height ?? 3, dmg: o.dmg ?? 20, life: o.life ?? 3, mesh: g, hit: false };
+    g.rotation.y = Math.atan2(o.dir.x, o.dir.z);
+    const h = { type: 'wave', pos: o.pos.clone(), dir: o.dir.clone().setY(0).normalize(), speed: o.speed ?? 45, width: w, height, dmg: o.dmg ?? 20, life: o.life ?? 3, mesh: g, color, hit: false };
     this.hazards.push(h);
     return h;
   }
@@ -191,38 +233,52 @@ export class Combat {
         h.life -= dt;
         h.vel.y -= h.grav * dt;
         const p1 = tmpB.copy(h.pos).addScaledVector(h.vel, dt);
-        if (h.trail) fx.trail(h.pos, h.trail, h.r * 2.2);
+        if (h.trail) {
+          fx.trail(h.pos, h.look === 'rock' ? 0xff8030 : h.trail, h.r * 2.2);
+          // 煙の尾（光の弾には付けない）
+          h.puffT -= dt;
+          if (h.puffT <= 0 && h.look !== 'plasma') { h.puffT = 0.045; fx.smoke(h.pos, h.r * 2.6, h.look === 'rock' ? 0x9a8466 : 0x4a423a, 0.8); }
+        }
         if (segSphere(h.pos, p1, P.center, P.radius + h.r) >= 0 && !P.dead) {
           P.damage(h.dmg, h.pos);
-          if (h.blast) { fx.explosion(p1, h.size * 0.6); G.sound.play('explode', 0.4); }
-          else fx.sparks(p1, 0xff8060, 5);
+          if (h.blast) { this.shellBoom(h, p1, h.size * 0.6); G.sound.play('explode', 0.4); }
+          else this.shellHit(h, p1);
           alive = false;
         } else if (p1.y <= h.ground) {
           p1.y = Math.max(p1.y, 0.3);
           if (h.blast) {
-            fx.explosion(p1, h.size);
+            this.shellBoom(h, p1, h.size);
             G.sound.play('explode', h.size * 0.6);
             this.burst(p1, h.blast, h.dmg);
             G.addShake(0.12 * h.size, p1);
-          } else fx.sparks(p1, 0xff8060, 3, 8);
+          } else this.shellHit(h, p1);
           h.onLand?.(p1);
           alive = false;
         } else {
           h.pos.copy(p1);
-          h.mesh.position.copy(p1);
+          for (const a of h.art) {
+            a.position.copy(p1);
+            if (a.back) { a.axis.copy(h.vel).normalize(); a.position.addScaledVector(a.axis, -a.back); }
+          }
         }
         if (h.life <= 0) alive = false;
-        if (!alive) { G.scene.remove(h.mesh); h.mesh.material.dispose(); if (h.marker) h.marker.dead = true; }
+        if (!alive) this.dropShell(h);
       } else if (h.type === 'ring') {
         h.r += h.speed * dt;
-        h.mesh.position.set(h.c.x, h.height / 2, h.c.z);
-        h.mesh.scale.set(h.r, h.height, h.r);
-        h.mesh.material.opacity = 0.8 * (1 - h.r / h.maxR);
+        const { wall, ring } = h.mesh.userData;
+        const fade = Math.min(1, 2.2 * (1 - h.r / h.maxR));
+        h.mesh.position.set(h.c.x, 0, h.c.z);
+        wall.scale.set(h.r, h.height * 1.9, h.r);
+        ring.scale.set(h.r * 2.9, 1, h.r * 2.9); // 絵の輪は枠の約 7 割の大きさ
+        ring.position.y = 0.3;
+        wall.material.uniforms.opacity.value = fade;
+        ring.material.uniforms.opacity.value = fade * 0.8;
+        wall.userData.tick(dt);
         const d = Math.hypot(P.pos.x - h.c.x, P.pos.z - h.c.z);
         if (!h.hit && Math.abs(d - h.r) < 2 && P.pos.y < h.height) { P.damage(h.dmg, h.c); h.hit = true; }
         if (Math.random() < 0.6) {
           const a = rand(0, Math.PI * 2);
-          fx.smoke(tmpA.set(h.c.x + Math.sin(a) * h.r, 0.5, h.c.z + Math.cos(a) * h.r), 3, 0x8a7458, 1);
+          fx.smoke(tmpA.set(h.c.x + Math.sin(a) * h.r, 0.8, h.c.z + Math.cos(a) * h.r), 3.5, 0x9a8466, 1);
         }
         if (h.r >= h.maxR) { alive = false; fx.remove(h.mesh); }
       } else if (h.type === 'beam') {
@@ -236,12 +292,22 @@ export class Combat {
           h.warnMesh.visible = false;
           h.fireMesh.visible = true;
           const k = (h.t - h.warn) / h.fire;
-          fx.setBeam(h.fireMesh, a, b, h.width * (k < 0.15 ? k / 0.15 : k > 0.85 ? (1 - k) / 0.15 : 1));
+          // 絵の光の芯は枠の 3 割ほどなので、当たる太さより大きめに描く
+          const w = h.width * 3.6;
+          fx.setBeam(h.fireMesh, a, b, w * (0.92 + 0.08 * Math.sin(h.t * 50)) * Math.min(1, 0.4 + k * 6));
+          h.fireMesh.userData.tick(dt);
+          fx.sprite(a, { art: 'muzzle', life: 0.08, s0: w * 0.9, s1: w * 1.2, rot: rand(0, 6.28), color: h.color, gain: 3 });
+          fx.sprite(b, { art: 'glow', life: 0.1, s0: w * 1.3, s1: w * 0.8, color: h.color, gain: 2, soft: 1.5 });
+          if (b.y < 1 && Math.random() < 0.5) fx.sprite(b, { anim: 'plasma', life: 0.35, s0: w * 0.8, s1: w * 1.5, rot: rand(0, 6.28), color: h.color, gain: 2.6, soft: 1.5 });
           if (distPointSeg(P.center, a, b) < h.width * 0.6 + P.radius) P.damage(h.dmg, a);
-          if (b.y < 1 && Math.random() < 0.7) { fx.sparks(b, 0xff80d0, 2, 10); fx.smoke(b, 2, 0x50304a, 0.7); }
+          if (b.y < 1 && Math.random() < 0.7) { fx.sparks(b, h.color, 2, 14, 0.6); fx.smoke(b, 2.5, 0x50463c, 0.8); }
           if (h.t > h.warn + h.fire) alive = false;
         }
-        if (!alive) { fx.remove(h.warnMesh); fx.remove(h.fireMesh); }
+        if (!alive) {
+          fx.remove(h.warnMesh);
+          const u = h.fireMesh.material.uniforms, w0 = u.width.value;
+          fx.fadeOut(h.fireMesh, 0.22, (k) => { u.opacity.value = 1 - k; u.width.value = w0 * (1 - k * 0.7); });
+        }
       } else if (h.type === 'wave') {
         h.life -= dt;
         h.pos.addScaledVector(h.dir, h.speed * dt);
@@ -250,8 +316,17 @@ export class Combat {
         const along = rel.dot(h.dir);
         const side = Math.abs(rel.x * h.dir.z - rel.z * h.dir.x);
         if (!h.hit && Math.abs(along) < 2.5 && side < h.width / 2 && P.pos.y < h.height) { P.damage(h.dmg, h.pos); h.hit = true; }
-        if (Math.random() < 0.5) fx.sparks(tmpA.copy(h.pos).setY(0.5), 0x80f0ff, 1, 6);
-        if (h.life <= 0) { alive = false; G.scene.remove(h.mesh); }
+        h.mesh.userData.wall.userData.tick(dt);
+        const off = rand(-0.5, 0.5) * h.width;
+        tmpA.set(h.pos.x + h.dir.z * off, 0.6, h.pos.z - h.dir.x * off);
+        fx.sparks(tmpA, h.color, 1, 9, 0.6);
+        if (Math.random() < 0.5) fx.smoke(tmpA, 2.6, 0x9a8466, 0.9);
+        if (Math.random() < 0.3) fx.sprite(tmpA, { art: 'bolt', life: 0.14, s0: 5, s1: 7, rot: rand(0, 6.28), color: h.color, gain: 3 });
+        if (h.life <= 0) {
+          alive = false;
+          const { blade, wall } = h.mesh.userData;
+          fx.fadeOut(h.mesh, 0.25, (k) => { blade.material.uniforms.opacity.value = wall.material.uniforms.opacity.value = 1 - k; });
+        }
       } else if (h.type === 'custom') {
         alive = h.update(dt) !== false;
       }
@@ -287,8 +362,9 @@ export class Combat {
   clear() {
     for (const s of this.shots) this.G.scene.remove(s.mesh);
     for (const h of this.hazards) {
-      if (h.mesh) this.G.scene.remove(h.mesh);
-      if (h.warnMesh) { this.G.scene.remove(h.warnMesh); this.G.scene.remove(h.fireMesh); }
+      if (h.type === 'shell') this.dropShell(h);
+      if (h.mesh) this.G.fx.remove(h.mesh);
+      if (h.warnMesh) { this.G.fx.remove(h.warnMesh); this.G.fx.remove(h.fireMesh); }
       h.dispose?.();
     }
     for (const k of this.pickups) this.G.scene.remove(k.mesh);

@@ -246,7 +246,7 @@ export class Borg extends Boss {
               let len = 220;
               if (holdDir.y < -0.01) len = Math.min(len, a.y / -holdDir.y);
               const end = a.clone().addScaledVector(holdDir, len);
-              G.fx.muzzle(a, 0xffe0a0);
+              G.fx.muzzle(a, 0xffb060, 7);
               G.fx.explosion(a, 0.8);
               if (end.y < 1) { G.fx.explosion(end, 1.6); G.combat.burst(end, 6, 18); }
               G.sound.play('explode', 1.2);
@@ -296,8 +296,8 @@ export class Borg extends Boss {
           d.aim.lerp(pl.center, 1 - Math.exp(-dt * 2.2));
           const dir = d.aim.clone().sub(from).normalize();
           dir.x += rand(-0.03, 0.03); dir.y += rand(-0.02, 0.02); dir.z += rand(-0.03, 0.03);
-          G.combat.shell({ pos: from, vel: dir.multiplyScalar(90), r: 0.45, dmg: 5, color: 0xffa040, life: 2.5 });
-          G.fx.muzzle(from, 0xffc060);
+          G.combat.shell({ pos: from, vel: dir.multiplyScalar(90), r: 0.45, dmg: 5, color: 0xffa040, look: 'tracer', life: 2.5 });
+          G.fx.muzzle(from, 0xffc060, 2.6);
           G.sound.play('rifle');
         }
         if (t > 3.6) this.endAttack();

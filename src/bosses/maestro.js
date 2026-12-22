@@ -92,8 +92,8 @@ class Drone extends Hittable {
     if (this.cd <= 0 && !G.boss.dead && G.state === 'battle') {
       this.cd = rand(1.8, 2.8) * (this.boss.phase >= 2 ? 0.75 : 1);
       const dir = pl.center.clone().sub(this.mesh.position).normalize();
-      G.combat.shell({ pos: this.mesh.position.clone(), vel: dir.multiplyScalar(38), r: 0.55, dmg: 7, color: 0xff50c0, life: 4 });
-      G.fx.muzzle(this.mesh.position, 0xff80e0);
+      G.combat.shell({ pos: this.mesh.position.clone(), vel: dir.multiplyScalar(38), r: 0.55, dmg: 7, color: 0xff50c0, look: 'plasma', life: 4 });
+      G.fx.muzzle(this.mesh.position, 0xff60d0, 2.4);
     }
     this.flash = Math.max(0, this.flash - dt * 8);
     this.body.material.emissive?.setScalar(this.flash);
@@ -435,7 +435,7 @@ export class Maestro extends Boss {
           const T = 1.5, g = 20;
           const vel = new THREE.Vector3((target.x - from.x) / T, (target.y - from.y + 0.5 * g * T * T) / T, (target.z - from.z) / T);
           const marker = G.fx.marker(target, 5, T, 0xff3090);
-          G.combat.shell({ pos: from, vel, grav: g, r: 0.9, dmg: 14, blast: 5, color: 0xff50c0, trail: 0xff80e0, marker, size: 0.8, life: T + 1 });
+          G.combat.shell({ pos: from, vel, grav: g, r: 0.9, dmg: 14, blast: 5, look: 'plasma', color: 0xff50c0, trail: 0xff80e0, marker, size: 0.8, life: T + 1 });
           d.fired++;
         }
         if (t > 0.4 + n * 0.12 + 1.2) this.endAttack();
@@ -530,16 +530,12 @@ export class Maestro extends Boss {
     const gap = rand(0, TAU);
     const gapW = 0.55;
     const orbs = [];
-    const geo = new THREE.SphereGeometry(1, 8, 6);
-    const m = glow(0xffb0f0);
     for (let i = 0; i < N; i++) {
       const a = (i / N) * TAU;
       const da = Math.abs(((a - gap + Math.PI * 3) % TAU) - Math.PI);
       if (da < gapW) continue;
-      const mesh = new THREE.Mesh(geo, m);
-      mesh.scale.setScalar(1.1);
-      mesh.position.copy(center);
-      G.scene.add(mesh);
+      // 当たり判定は半径 1.1m。電撃をまとった光の弾の絵で描く
+      const mesh = G.fx.sprite(center, { art: 'orb', s0: 6, color: 0xff50c8, gain: 3.6, cover: 0.75, rot: a, spin: 6 });
       orbs.push({ a, mesh, alive: true });
     }
     G.sound.play('beam', 0.4);
@@ -559,12 +555,13 @@ export class Maestro extends Boss {
           o.mesh.position.set(center.x + Math.sin(o.a) * r, y, center.z + Math.cos(o.a) * r);
           if (o.mesh.position.distanceTo(pl.center) < pl.radius + 1.1) {
             pl.damage(12, o.mesh.position);
-            o.alive = false; G.scene.remove(o.mesh);
+            o.alive = false; o.mesh.remove();
+            G.fx.explosion(o.mesh.position, 0.15, 'plasma', 0xff50c8);
           }
         }
         if (!any || r > 120) { h.dispose(); return false; }
       },
-      dispose: () => { for (const o of orbs) if (o.alive) { G.scene.remove(o.mesh); o.alive = false; } },
+      dispose: () => { for (const o of orbs) if (o.alive) { o.mesh.remove(); o.alive = false; } },
     };
     G.combat.hazards.push(h);
   }
