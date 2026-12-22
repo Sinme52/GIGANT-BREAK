@@ -18,6 +18,13 @@ const THEMES = {
     sandA: 0xc8875a, sandB: 0x95603e, fogNear: 120, fogFar: 600, stars: false, dust: 0xffc090,
     exposure: 1.05, bloom: 1.7,
   },
+  haze: {
+    top: 0x7d6a58, horizon: 0xe0a868, bottom: 0xa8784a,
+    sun: 0xffdcaa, sunI: 2.2, sunDir: [0.55, 0.55, 0.45],
+    hemiSky: 0xf2cc98, hemiGround: 0x6a4a30, hemiI: 1.1,
+    sandA: 0xc89c62, sandB: 0xa27446, fogNear: 90, fogFar: 460, stars: false, dust: 0xffd2a0,
+    exposure: 1.0, bloom: 1.9,
+  },
   night: {
     top: 0x03051a, horizon: 0x1f2c5e, bottom: 0x2a2440,
     sun: 0xa8bcff, sunI: 1.15, sunDir: [0.3, 0.7, -0.6],

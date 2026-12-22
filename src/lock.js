@@ -95,6 +95,7 @@ export class Lock {
     const b = this.boss;
     if (!b) return;
     this.flushSay(dt);
+    if (b.hidden) return;   // 地面に潜っている間は狙いを変えない
     // ダウンしたら弱点へ。起き上がったら指示に戻る
     if (b.down && !this.wasDown && b.core) this.set(b.core, { say: b.def.downLine ?? '倒れたぞ！ 今だ、弱点に取りついて止めを刺せ！' });
     if (!b.down && this.wasDown) this.nextOrder();

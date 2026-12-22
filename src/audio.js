@@ -25,6 +25,13 @@ const THEMES = {
     leadType: 'triangle', leadGain: 0.06, leadCut: 3000,
     leadAlt: [68, 71, 76, 71, 68, 71, 74, 71, 69, 72, 76, 81],
   },
+  dredge: { // 工事現場の重い機械のリズム
+    bpm: 112, steps: 16,
+    bass: [33, 33, null, 33, 36, null, 33, null, 31, 31, null, 31, 28, null, 31, 33],
+    kick: 'x..x..x.x..x..x.', snare: '....x.......x.x.', hat: 'x.x.x.x.x.x.x.x.',
+    lead: [57, null, null, 60, null, null, 58, null, 57, null, null, null, 55, null, 52, null],
+    leadType: 'sawtooth', leadGain: 0.045, leadCut: 1200,
+  },
   title: {
     bpm: 84, steps: 16,
     bass: [38, null, null, null, null, null, null, null, 34, null, null, null, 36, null, null, null],
