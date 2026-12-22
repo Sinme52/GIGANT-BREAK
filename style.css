@@ -162,3 +162,54 @@ body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; 
   .card { width: 210px; flex: 0 0 auto; font-size: 12px; }
 }
 #screen.passive { pointer-events: none; }
+
+/* ---- 図鑑 ---- */
+.gallery { position: absolute; inset: 0; display: grid; gap: 12px; pointer-events: none;
+  grid-template: "side view info" 1fr "side bar info" auto / 190px 1fr 290px;
+  padding: 18px max(18px, env(safe-area-inset-right)) 18px max(18px, env(safe-area-inset-left)); }
+.gallery.noinfo { grid-template-columns: 190px 1fr 0; }
+.gallery.noinfo .gal-info { display: none; }
+.gal-stage { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: grab; }
+.gal-stage:active { cursor: grabbing; }
+.gal-side { grid-area: side; display: flex; flex-direction: column; gap: 10px; z-index: 1; min-height: 0; }
+.gal-side h2 { margin: 0; font-size: 22px; letter-spacing: .3em; text-shadow: 0 1px 4px #000; }
+.gal-list { display: flex; flex-direction: column; gap: 6px; }
+.gal-btn { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; font: inherit; font-size: 14px; font-weight: 700; min-height: 40px; padding: 0 14px;
+  color: #eee; background: rgba(8,10,16,.62); border: 1px solid rgba(255,255,255,.25); }
+.gal-btn:hover { background: rgba(50,56,70,.8); }
+.gal-btn[aria-pressed=true] { background: rgba(110,125,150,.75); border-color: #fff; }
+.gal-list .gal-btn { font-size: 16px; min-height: 48px; text-align: left; letter-spacing: .06em; border-left: 4px solid var(--c); }
+.gal-back { margin: auto 0 0; padding: 10px; }
+.gal-view { grid-area: view; }
+.gal-bar { grid-area: bar; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; z-index: 1; }
+.gal-info { grid-area: info; align-self: end; z-index: 1; padding: 16px 18px; background: rgba(8,10,16,.66); border-top: 1px solid rgba(255,255,255,.25); }
+.gal-name { font-size: 26px; font-weight: 900; letter-spacing: .08em; }
+.gal-title { font-size: 13px; opacity: .85; }
+.gal-size { font-size: 13px; margin-top: 8px; color: #ffe0a0; }
+.gal-info p { font-size: 14px; line-height: 1.7; margin: 8px 0; }
+.gal-help { font-size: 12px; opacity: .7; }
+.gal-help .sp, body.touch .gal-help .pc { display: none; }
+body.touch .gal-help .sp { display: inline; }
+@media (max-width: 900px), (max-height: 520px) {
+  .gallery { grid-template-columns: 122px 1fr 200px; gap: 8px; padding-top: 8px; padding-bottom: 8px; }
+  .gallery.noinfo { grid-template-columns: 122px 1fr 0; }
+  .gal-side { gap: 6px; }
+  .gal-side h2 { font-size: 15px; }
+  .gal-list .gal-btn { font-size: 13px; min-height: 44px; padding: 0 10px; }
+  .gal-back { font-size: 14px; padding: 8px; }
+  .gal-btn { font-size: 12px; min-height: 40px; padding: 0 10px; }
+  .gal-bar { gap: 4px; }
+  .gal-info { padding: 10px 12px; max-height: 100%; overflow-y: auto; pointer-events: auto; }
+  .gal-name { font-size: 18px; }
+  .gal-title, .gal-size, .gal-help { font-size: 11px; }
+  .gal-info p { font-size: 12px; line-height: 1.6; margin: 6px 0; }
+}
+/* 縦向き: 一覧を上、説明を下に置く */
+@media (max-aspect-ratio: 1/1) {
+  .gallery, .gallery.noinfo { grid-template: "side" auto "view" 1fr "bar" auto "info" auto / 1fr; }
+  .gal-side { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .gal-list { flex-direction: row; flex-wrap: wrap; order: 3; width: 100%; }
+  .gal-list .gal-btn { flex: 1 0 auto; }
+  .gal-back { margin: 0 0 0 auto; padding: 8px 20px; }
+  .gal-info { max-height: 34vh; }
+}

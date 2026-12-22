@@ -186,13 +186,14 @@ export class UI {
     this.el.screen.classList.toggle('hidden', !html);
   }
 
-  title(onStart) {
+  title(onStart, onGallery) {
     this.screen(`
       <div class="panel title">
         <div class="logo">GIGANT BREAK</div>
         <div class="sub">巨機討伐 ― 試作版</div>
         <p class="lead">砂漠に現れる巨大ロボを、一体ずつ狩る。<br>部位を壊して崩し、倒れたら弱点に取りついて止めを刺せ。</p>
         <button id="btnStart" class="btn primary">出撃</button>
+        <button id="btnGallery" class="btn">図鑑</button>
         <div class="controls">
           <div><b>左右</b> ロック先の周りを回る</div><div><b>上下</b> 近づく・離れる</div>
           <div><b>近い</b> 自動でブレード</div><div><b>離れている</b> 自動で射撃</div>
@@ -201,6 +202,7 @@ export class UI {
         <div class="note">スマホは左半分をなぞって移動、右下の「ブースト」。PC は WASD／矢印、Shift か Space でブースト、クリックか Tab でロック変更。司令官の指示でもロック先が変わります。音が出ます。</div>
       </div>`, 'left');
     $('#btnStart', this.root).addEventListener('click', onStart);
+    $('#btnGallery', this.root).addEventListener('click', onGallery);
   }
 
   select(infos, best, onHover, onPick, onBack) {
