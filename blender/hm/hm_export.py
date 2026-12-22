@@ -52,7 +52,7 @@ for o in [o for o in bpy.data.objects if o not in before]:
 bpy.ops.object.select_all(action='DESELECT')
 for o in out:
     o.matrix_world = Matrix.Identity(4); o.select_set(True)
-dst = os.path.join(ROOT, 'models', NAME + '.glb')
+dst = os.environ.get('HM_OUT') or os.path.join(ROOT, 'models', NAME + '.glb')   # HM_OUT で書き出し先を変えられる
 bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB', use_selection=True, export_yup=True, export_image_format='JPEG',
                           export_jpeg_quality=88, export_animations=False, export_extras=True)
 print('WROTE', dst, os.path.getsize(dst), 'objects', len(out))
