@@ -8,7 +8,9 @@ WORK = sys.argv[1]; R2 = sys.argv[2] == '2'; VIEWSN = sys.argv[3:]
 os.chdir(WORK); os.makedirs('tex', exist_ok=True)
 P0 = np.load('maps/pos.npy', mmap_mode='r'); S = P0.shape[0]
 glow = np.load('maps/glow.npy')
-ok = (np.asarray(P0[..., 3]) > 0) & ~glow; v = np.flatnonzero(ok)
+ok = (np.asarray(P0[..., 3]) > 0) & ~glow
+if os.path.exists('maps/id.npy'): ok[:int(S * .012) + 2] = False   # 色見本の帯（hm_uv.py）は多くの面が共用するので、絵を写さず下塗りの色のまま残す
+v = np.flatnonzero(ok)
 P = np.asarray(P0).reshape(-1, 4)[v, :3].copy()
 N = np.load('maps/nrm.npy').reshape(-1, 3)[v].astype(np.float32); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
 if R2:

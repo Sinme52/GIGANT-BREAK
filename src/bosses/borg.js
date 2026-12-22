@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Boss } from '../boss.js';
 import { mat, glow, box, cyl, group, sphere, rand, damp, clamp, yawTo, angleDiff, approachAngle, hdist } from '../util.js';
-import { attach, findMesh } from '../models.js';
+import { attach, findMesh, hasPiece } from '../models.js';
 
 // ボルグ: 四脚の移動要塞。遅く硬く、手順どおりに撃ってくる律儀な老兵。
 export const BORG_INFO = {
@@ -71,13 +71,18 @@ export class Borg extends Boss {
       { s: -1, z: 1, label: '右前脚' }, { s: 1, z: 1, label: '左前脚' },
       { s: -1, z: -1, label: '右後脚' }, { s: 1, z: -1, label: '左後脚' },
     ];
+    // 前脚と後脚、左右で形が違う（FL=左前, FR=右前, BL=左後, BR=右後）
     legDefs.forEach((d, i) => {
-      const hip = group(body, d.s * 4.4, -4.1, d.z * 9.4);
+      const id = (d.z > 0 ? 'F' : 'B') + (d.s > 0 ? 'L' : 'R');
+      const hip = group(body, d.s * 4.4, -4.1, d.z * 8.75);
       const knee = group(hip, 0, -3.2, 0);
-      const meshes = [attach(hip, d.s > 0 ? 'borg_upper_L' : 'borg_upper_R'), attach(knee, 'borg_lower')];
+      // 前の版のモデル（?models=meshy）は前後の区別がない
+      const meshes = hasPiece('borg_upper_' + id)
+        ? [attach(hip, 'borg_upper_' + id), attach(knee, 'borg_lower_' + id)]
+        : [attach(hip, d.s > 0 ? 'borg_upper_L' : 'borg_upper_R'), attach(knee, 'borg_lower')];
       const part = this.addPart({
         name: 'leg' + i, label: d.label, meshes, hp: 300, armor: 1, staggerMul: 0.04, breakStagger: 42, coreShare: 0.08,
-        colliders: [{ obj: hip, off: new THREE.Vector3(0, -1.6, 0), r: 2.6 }, { obj: knee, off: new THREE.Vector3(0, -1.0, 0), r: 2.3 }, { obj: knee, off: new THREE.Vector3(0, -4.2, 0), r: 3.2 }],
+        colliders: [{ obj: hip, off: new THREE.Vector3(0, -1.6, 0), r: 2.6 }, { obj: knee, off: new THREE.Vector3(0, -1.0, 0), r: 2.3 }, { obj: knee, off: new THREE.Vector3(0, -4.2, d.z * 0.8), r: 3.2 }],
         onBreak: () => {
           knee.visible = false;
           this.G.fx.debrisBurst(new THREE.Vector3().setFromMatrixPosition(knee.matrixWorld).setY(4), 10, 10, 2.5);
@@ -88,21 +93,21 @@ export class Borg extends Boss {
     });
 
     // 前の連装主砲
-    const turret = this.turret = group(body, 0, 2.3, 8.8);
-    const barrel = this.barrel = group(turret, 0, 0.3, 2.1);
-    barrel.userData.base = 2.1;
+    const turret = this.turret = group(body, 0, 2.3, 8.45);
+    const barrel = this.barrel = group(turret, 0, 0.3, 2.4);
+    barrel.userData.base = 2.4;
     const tm = [attach(turret, 'borg_turret'), attach(barrel, 'borg_barrel')];
-    this.muzzle = group(barrel, 0, 0, 5.1);
+    this.muzzle = group(barrel, 0, 0, 4.4);
     this.cannon = this.addPart({
       name: 'cannon', label: '主砲', meshes: tm, hp: 380, armor: 0.85, staggerMul: 0.04, breakStagger: 22,
-      colliders: [{ obj: turret, off: new THREE.Vector3(0, 0.2, 0), r: 2.8 }, { obj: barrel, off: new THREE.Vector3(0, 0, 2.5), r: 1.3 }, { obj: barrel, off: new THREE.Vector3(0, 0, 4.5), r: 1.1 }],
+      colliders: [{ obj: turret, off: new THREE.Vector3(0, 0.2, 0), r: 2.8 }, { obj: barrel, off: new THREE.Vector3(0, 0, 2.5), r: 1.3 }, { obj: barrel, off: new THREE.Vector3(0, 0, 4.0), r: 1.1 }],
       onBreak: () => { this.barrel.rotation.x = 0.45; this.radio('cannonBroken', true); },
     });
 
     // ミサイル箱（主砲の後ろの左右）
     this.pods = [];
     for (const s of [-1, 1]) {
-      const pod = group(body, s * 3.9, 2.5, 4.0);
+      const pod = group(body, s * 3.75, 2.6, 3.85);
       const part = this.addPart({
         name: 'pod' + s, label: s < 0 ? '右ミサイル箱' : '左ミサイル箱', meshes: [attach(pod, 'borg_pod')], hp: 230, armor: 1, staggerMul: 0.04, breakStagger: 15,
         colliders: [{ obj: pod, off: new THREE.Vector3(0, 0.2, 0), r: 1.9 }],
@@ -112,11 +117,11 @@ export class Borg extends Boss {
     }
 
     // 後部砲塔（後ろ向き。掃射のときはプレイヤーへ回る）
-    const gun = this.gun = group(body, 0, 2.0, -9.8);
+    const gun = this.gun = group(body, 0, 2.0, -9.85);
     gun.rotation.y = Math.PI;
-    this.gunSpin = group(gun, 0, 0.15, 1.3);
+    this.gunSpin = group(gun, 0, 0.6, 1.3);
     const gm = [attach(gun, 'borg_gun_base'), attach(this.gunSpin, 'borg_gun_barrels')];
-    this.gunMuzzle = group(this.gunSpin, 0, 0, 3.6);
+    this.gunMuzzle = group(this.gunSpin, 0, 0, 2.8);
     this.gunPart = this.addPart({
       name: 'gun', label: '後部砲塔', meshes: gm, hp: 180, armor: 1, staggerMul: 0.04, breakStagger: 12,
       colliders: [{ obj: gun, off: new THREE.Vector3(0, 0.2, 0.3), r: 2.0 }],
@@ -124,13 +129,15 @@ export class Borg extends Boss {
     });
 
     // 腹の下の炉心（檻に入った光る球）
-    const coreG = this.coreG = group(body, 0, -5.0, 0);
+    const coreG = this.coreG = group(body, 0, -5.0, -0.8);
     const corePiece = attach(coreG, 'borg_core');
-    this.coreGlow = findMesh(corePiece, (m) => m.material.name === 'bg_core') || findMesh(corePiece, (m) => m.material.emissive.getHex() !== 0);
+    // 塗ってある檻は別の部品。光るのは borg_core だけ
+    const coreMeshes = hasPiece('borg_cage') ? [corePiece, attach(coreG, 'borg_cage')] : [corePiece];
+    this.coreGlow = findMesh(corePiece, (m) => m.material.name === 'bg_glow' || m.material.name === 'bg_core') || findMesh(corePiece, (m) => m.material.emissive.getHex() !== 0);
     this.coreGlowBase = this.coreGlow.material.emissiveIntensity;
     this.hatches = [];
     this.addPart({
-      name: 'core', label: '炉心', isCore: true, meshes: [corePiece], hp: 1, breakable: false, listed: false,
+      name: 'core', label: '炉心', isCore: true, meshes: coreMeshes, hp: 1, breakable: false, listed: false,
       colliders: [{ obj: coreG, off: new THREE.Vector3(0, 0, 0), r: 2.6 }],
     });
     // 取りつく位置: 炉心の前（倒れたとき、自機の足が地面に着く高さ）

@@ -24,11 +24,11 @@ STYLE = {
         paint=('yellow', 'yellow2'), metal=('dark', 'steel', 'grey', 'chrome', 'tread', 'drill', 'rubber'),
         chip=.82, rust=.66),
     'borg': dict(
-        pal={'yellow': (.42, .24, .19), 'yellow2': (.44, .43, .41), 'dark': (.19, .18, .17), 'steel': (.40, .39, .37),
+        pal={'yellow': (.47, .22, .17), 'yellow2': (.46, .45, .425), 'dark': (.19, .18, .17), 'steel': (.40, .39, .37),
              'grey': (.33, .32, .31), 'rust': (.40, .24, .14), 'rubber': (.13, .12, .11), 'black': (.05, .045, .04),
              'chrome': (.58, .56, .52), 'tread': (.78, .60, .14), 'drill': (.45, .44, .41), 'lamp': (1, .7, .3), 'glow': (1, .6, .2)},
         paint=('yellow', 'yellow2', 'tread'), metal=('dark', 'steel', 'grey', 'chrome', 'drill', 'rust', 'rubber'),
-        chip=.58, rust=.45),
+        chip=.77, rust=.60),
     'vesper': dict(
         pal={'yellow': (.78, .76, .72), 'yellow2': (.27, .21, .34), 'dark': (.12, .115, .13), 'steel': (.34, .34, .36),
              'grey': (.25, .19, .32), 'rust': (.19, .14, .23), 'rubber': (.09, .085, .1), 'black': (.04, .035, .045),

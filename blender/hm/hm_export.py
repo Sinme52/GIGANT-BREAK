@@ -26,6 +26,13 @@ for o in obs:
     for i, m in enumerate(me.materials):
         if not is_glow(m): me.materials[i] = U
     if 'orig' in me.uv_layers: me.uv_layers.remove(me.uv_layers['orig'])
+    if 'sw' in me.attributes:   # 色見本を使う面は UV を 1 点にまとめる（頂点が分かれず、ファイルが小さくなる。hm_uv.py を参照）
+        sw = np.empty(len(me.polygons), np.int32); me.attributes['sw'].data.foreach_get('value', sw)
+        lt = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_total', lt)
+        uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['atlas'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
+        k = np.repeat(sw, lt) == 1; w = .012 * 1.2   # 色見本の間隔（hm_uv.py の SWZ * 1.2）
+        uv[k, 0] = (np.floor(uv[k, 0] / w) + .5) * w; uv[k, 1] = .012 * .45
+        me.uv_layers['atlas'].data.foreach_set('uv', uv.ravel())
     m = Matrix([o['mat'][r * 4:(r + 1) * 4] for r in range(4)])
     W = lib.G2B @ m @ lib.G2B.inverted()
     me.transform(W.inverted())
