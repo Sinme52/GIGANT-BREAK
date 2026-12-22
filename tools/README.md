@@ -1,6 +1,6 @@
 # GIGANT BREAK の作業用ツール
 
-機体モデル（`blender/*.py`）を作り直すときに使うスクリプト。パスは `/home/user/gamedev` に clone し、
+機体モデル（`blender/*.py`）を作り直すときに使うスクリプト。コマンドはリポジトリの一番上で実行する。
 Blender 4.5 LTS を `/home/user/blender` に置いた前提。
 
 ```bash
@@ -10,7 +10,6 @@ mkdir -p /home/user/blender && curl -sL https://download.blender.org/release/Ble
 
 ## 形を組んで三面図と見比べる（数十秒）
 ```bash
-cd games/gigant-break
 /home/user/blender/blender -b -P blender/build.py -- borg --nobake          # models/borg.glb（塗りなし）
 tools/cmp.sh borg /mnt/project-files/concept-art/bosses/borg side-left /tmp/borg-cmp.jpg
 VIEWS_SIDE=right tools/cmp.sh vesper /mnt/project-files/concept-art/bosses/vesper side-right /tmp/ves-cmp.jpg
@@ -37,7 +36,7 @@ PXU=0.0059 GROUND=1095 tools/model_all.sh player /home/user/hm/player  # 自機
 
 ## ゲームで確かめる
 ```bash
-cd games/gigant-break && python3 -m http.server 8765 &
+python3 -m http.server 8765 &
 node tools/test/bot.js borg 60          # 自動操縦（phone を足すとスマホの画面）。最後に ERRORS: が空ならよい
 node tools/test/flow.js                 # タイトル・選択・一時停止
 node tools/test/look_maestro.js /tmp/g  # マエストロの横・前・指揮・ダウンの姿を撮る

@@ -1,5 +1,5 @@
 // 使い方: node pack.mjs in.glb out.glb  （形の点・法線・UV を meshopt で圧縮。部品の位置や名前は変えない）
-// 準備: mkdir -p /tmp/gt && cd /tmp/gt && npm install @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 meshoptimizer && cp <repo>/games/gigant-break/tools/pack.mjs /tmp/gt/
+// 準備: mkdir -p /tmp/gt && cd /tmp/gt && npm install @gltf-transform/core@4 @gltf-transform/extensions@4 @gltf-transform/functions@4 meshoptimizer && cp <repo>/tools/pack.mjs /tmp/gt/
 import { NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization, ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { quantize, reorder } from '@gltf-transform/functions';

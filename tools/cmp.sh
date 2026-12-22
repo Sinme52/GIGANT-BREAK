@@ -1,7 +1,7 @@
 #!/bin/bash
 # cmp.sh <model> <三面図の接頭辞> <side名> <出力jpg>   右側面の絵と比べるときは VIEWS_SIDE=right
-cd /home/user/gamedev/games/gigant-break
-/home/user/blender/blender -b -P $(dirname "$0")/turn.py -- $1 /tmp/cmp_$1 front,${VIEWS_SIDE:-side},back 900 2>&1 | grep -E "Error|missing" | head -3
+cd "$(dirname "$0")/.."
+/home/user/blender/blender -b -P tools/turn.py -- $1 /tmp/cmp_$1 front,${VIEWS_SIDE:-side},back 900 2>&1 | grep -E "Error|missing" | head -3
 python3 - "$@" <<'PY'
 import sys
 from PIL import Image

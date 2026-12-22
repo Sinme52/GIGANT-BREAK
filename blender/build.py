@@ -2,7 +2,7 @@
 
   blender -b -P blender/build.py -- player borg vesper maestro [--preview DIR] [--nobake]
 
-games/gigant-break/models/<名前>.glb と <名前>_ao.png（環境遮蔽の焼き込み）を書き出す。
+models/<名前>.glb と <名前>_ao.png（環境遮蔽の焼き込み）を書き出す。
 """
 import importlib
 import os

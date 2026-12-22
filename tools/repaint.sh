@@ -1,8 +1,8 @@
 #!/bin/bash
 # repaint.sh <name> <作業フォルダ>  下塗りから先だけやり直す（PXU と GROUND を環境変数で）
 set -e
-B=/home/user/blender/blender; R=/home/user/gamedev/games/gigant-break; N=$1; W=$2
-cd $R
+B=/home/user/blender/blender; R=$(cd "$(dirname "$0")/.." && pwd); N=$1; W=$2
+cd "$R"
 python3 blender/hm/hm_tex.py $W $N
 $B -b -P blender/hm/hm_views.py -- $W $W/maps/base.png all 2>&1 | grep -E "views done|Error"
 bash blender/hm/paint.sh $W $N front back left right top fl fr bl br

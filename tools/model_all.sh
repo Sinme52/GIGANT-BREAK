@@ -1,8 +1,8 @@
 #!/bin/bash
 # model_all.sh <name> <作業フォルダ>  （PXU と GROUND を環境変数で）
 set -e
-B=/home/user/blender/blender; R=/home/user/gamedev/games/gigant-break; N=$1; W=$2
-cd $R
+B=/home/user/blender/blender; R=$(cd "$(dirname "$0")/.." && pwd); N=$1; W=$2
+cd "$R"
 $B -b -P blender/build.py -- $N --nobake 2>&1 | grep -E "BUILT|Error|Traceback"
 rm -rf $W; mkdir -p $W; cp models/$N.glb $W/proxy.glb
 UV=planar $B -b -P blender/hm/hm_geo.py -- $N models/$N.glb $W 2>&1 | grep -E "UV|objects|Error"

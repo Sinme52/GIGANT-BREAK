@@ -1,15 +1,16 @@
 # 使い方: blender -b -P turn.py -- <model> <outdir> [views=front,side,back] [res=900]
 # models/<model>.glb を読み、blender/<model>.py の layout() で組み立て、正射影で写す。
-import bpy, sys, importlib
+import bpy, sys, os, importlib
 from mathutils import Vector
 argv = sys.argv[sys.argv.index('--') + 1:]
 name, out = argv[0], argv[1]
 views = (argv[2] if len(argv) > 2 else 'front,side,back').split(',')
 H = int(argv[3]) if len(argv) > 3 else 900
-sys.path.insert(0, '/home/user/gamedev/games/gigant-break/blender')
+R = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+sys.path.insert(0, os.path.join(R, 'blender'))
 import lib
 lib.reset()
-bpy.ops.import_scene.gltf(filepath=f'/home/user/gamedev/games/gigant-break/models/{name}.glb')
+bpy.ops.import_scene.gltf(filepath=os.path.join(R, 'models', f'{name}.glb'))
 mod = importlib.import_module(name)
 objs = {o.name: o for o in bpy.context.scene.objects if o.type in ('MESH', 'EMPTY')}
 placed = []

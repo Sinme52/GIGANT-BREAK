@@ -9,7 +9,7 @@
 ES モジュールを使うので、ファイルを直接開くのではなく、簡単なサーバー経由で開きます。
 
 ```
-cd games/gigant-break
+git clone https://github.com/Sinme52/GIGANT-BREAK.git && cd GIGANT-BREAK
 python3 -m http.server 8000
 # ブラウザで http://localhost:8000/ を開く
 ```
