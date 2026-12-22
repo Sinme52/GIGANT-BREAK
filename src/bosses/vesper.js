@@ -12,14 +12,13 @@ export const VESPER_INFO = {
   music: 'vesper',
   color: '#70e0ff',
   stars: 2,
-  blurb: '光の剣と盾を持つ細身の人型。構えてから突進・回転斬り・地を走る斬撃を放つ。攻撃の構え中に撃つと大きく崩れる。正面から撃ち続けると盾で防ぐ。',
+  blurb: '白と紫の装甲に、背中の推進翼とぼろぼろのマント。光の大剣で突進・回転斬り・地を走る斬撃を放つ。攻撃の構え中に撃つと大きく崩れる。正面から撃ち続けると剣で弾く。',
   personality: '騎士道にこだわる決闘者。背後を取られると本気で怒る。',
-  hint: '構えたら横へ回り込め。斬撃は回避で抜けられる。正面は盾で防がれるので、背後へ回れ。',
+  hint: '構えたら横へ回り込め。斬撃は回避で抜けられる。正面からの弾は剣で弾かれるので、背後へ回れ。',
   orders: [
-    { part: 'thrusters', first: 'カザマだ。剣士型か…。正面は盾で弾かれる。回り込んで背中のスラスターを壊せ。突進が止まる。', line: '背中のスラスターを狙え。' },
+    { part: 'thrusters', first: 'カザマだ。剣士型か…。正面からの弾は剣で弾かれる。回り込んで背中の推進翼を壊せ。突進が止まる。', line: '背中の推進翼を狙え。' },
     { part: 'legs', line: '脚を削れ。踏ん張りが利かなくなれば崩れる。' },
-    { part: 'blade', line: '光の剣を折れ。あれさえなければ怖くない。' },
-    { part: 'shield', line: '盾も叩き割ってやれ。' },
+    { part: 'blade', line: '光の剣を折れ。あれさえなければ弾も防げん。' },
   ],
 };
 
@@ -31,9 +30,8 @@ const LINES = {
   guard: ['甘い！', '正面からとは、潔い。だが通さん！'],
   backstab: ['背後から…！ 騎士道を知らんのか！', '後ろを取るとは…卑怯な！'],
   taunt: ['降りてこい！ 空から撃つのが君の流儀か！'],
-  shieldBroken: ['盾が…！ ふふ、これで対等だな。'],
   thrusterBroken: ['翼をもがれたか。ならば地を駆けるまで。'],
-  bladeBroken: ['剣が折れようと、我が誇りは折れぬ！'],
+  bladeBroken: ['剣が…！ ふふ、これで対等だな。だが我が誇りは折れぬ！'],
   legBroken: ['脚が…まだだ、まだ立てる！'],
   down: ['膝を…つくとは…！'],
   latched: ['無礼者め、懐に入るなど…！ 離れろ！'],
@@ -49,7 +47,7 @@ const POSES = {
   idle:    { hipsY: -0.4, torsoX: 0.1, torsoY: 0, headX: 0, lShX: -0.7, lShZ: 0.25, lElX: -1.1, rShX: -0.5, rShZ: 0, rElX: -0.7, lHipX: -0.25, lKneeX: 0.35, rHipX: 0.2, rKneeX: 0.25 },
   bow:     { hipsY: -0.6, torsoX: 0.75, torsoY: 0, headX: 0.5, lShX: -0.3, lShZ: 0.1, lElX: -0.5, rShX: -0.9, rShZ: 0.3, rElX: -1.4, lHipX: 0, lKneeX: 0.2, rHipX: 0, rKneeX: 0.2 },
   salute:  { hipsY: 0, torsoX: -0.05, torsoY: 0, headX: -0.1, lShX: -0.2, lShZ: 0.15, lElX: -0.3, rShX: -2.3, rShZ: 0, rElX: -0.9, lHipX: 0, lKneeX: 0, rHipX: 0, rKneeX: 0 },
-  guard:   { hipsY: -0.9, torsoX: 0.15, torsoY: -0.3, headX: 0.1, lShX: -1.45, lShZ: -0.45, lElX: -0.5, rShX: 0.2, rShZ: -0.2, rElX: -0.4, lHipX: -0.5, lKneeX: 0.8, rHipX: 0.4, rKneeX: 0.6 },
+  guard:   { hipsY: -0.9, torsoX: 0.15, torsoY: 0.25, headX: 0.1, lShX: -0.5, lShZ: 0.25, lElX: -0.8, rShX: -1.3, rShZ: 0.55, rElX: -0.9, lHipX: -0.5, lKneeX: 0.8, rHipX: 0.4, rKneeX: 0.6 },
   lungeW:  { hipsY: -2.2, torsoX: 0.55, torsoY: 0.4, headX: -0.3, lShX: -0.9, lShZ: 0.3, lElX: -0.8, rShX: 0.7, rShZ: -0.4, rElX: -0.3, lHipX: -1.0, lKneeX: 1.5, rHipX: 0.6, rKneeX: 1.1 },
   lunge:   { hipsY: -1.2, torsoX: 0.65, torsoY: -0.2, headX: -0.4, lShX: 0.4, lShZ: 0.3, lElX: -0.3, rShX: -1.6, rShZ: 0, rElX: 0, lHipX: -1.1, lKneeX: 0.6, rHipX: 0.8, rKneeX: 0.4 },
   sweepW:  { hipsY: -1.5, torsoX: 0.2, torsoY: 1.1, headX: 0, lShX: -0.5, lShZ: 0.6, lElX: -0.8, rShX: -0.2, rShZ: -1.4, rElX: -0.1, lHipX: -0.6, lKneeX: 1.0, rHipX: 0.5, rKneeX: 0.9 },
@@ -80,121 +78,112 @@ export class Vesper extends Boss {
   }
 
   build() {
-    const hips = this.hips = group(this.root, 0, 10.4, 0);
+    const hips = this.hips = group(this.root, 0, 10.2, 0);
     const pelvisMeshes = [attach(hips, 'ves_pelvis')];
     // 脚
     this.legJ = [];
     const legMeshes = [];
     for (const s of [-1, 1]) {
-      const hip = group(hips, s * 1.4, -0.6, 0);
+      const hip = group(hips, s * 1.25, -0.5, 0);
       legMeshes.push(attach(hip, 'ves_thigh'));
-      const knee = group(hip, 0, -4.8, 0);
+      const knee = group(hip, 0, -4.4, 0);
       legMeshes.push(attach(knee, 'ves_shin'));
       this.legJ.push({ hip, knee, s });
     }
     // 胴
-    const torso = this.torso = group(hips, 0, 1, 0);
+    const torso = this.torso = group(hips, 0, 0.9, 0);
     const torsoMeshes = [attach(torso, 'ves_waist')];
-    const chest = this.chest = group(torso, 0, 2.4, 0);
+    const chest = this.chest = group(torso, 0, 1.8, 0);
     torsoMeshes.push(attach(chest, 'ves_chest'));
-    // 胸の弱点と、それを覆う胸板
+    // 胸の弱点と、それを覆う胸板（外側の端が蝶番で、ダウン中は前へ開く）
     const corePiece = attach(chest, 'ves_core');
     this.coreGlow = findMesh(corePiece, (m) => m.material.emissive.getHex() !== 0);
     this.coreGlowBase = this.coreGlow.material.emissiveIntensity;
     this.plates = [];
     for (const s of [-1, 1]) {
-      const pg = group(chest, s * 1.3, 1.6, 1.4);
+      const pg = group(chest, s * 2.2, 1.6, 1.05);
       torsoMeshes.push(attach(pg, s > 0 ? 'ves_plate_L' : 'ves_plate_R'));
       this.plates.push({ pg, s });
     }
     // 頭
-    const head = this.head = group(chest, 0, 3.9, 0.2);
+    const head = this.head = group(chest, 0, 3.4, 0.1);
     torsoMeshes.push(attach(head, 'ves_head'));
     // マント
-    const cape = this.cape = group(chest, 0, 3, -1.8);
+    const cape = this.cape = group(chest, 0, 2.6, -1.5);
     torsoMeshes.push(attach(cape, 'ves_cape'));
-    // 背中のスラスター
+    // 背中の推進翼（下端の噴射口から炎）
     this.flames = [];
     const thrMeshes = [];
     for (const s of [-1, 1]) {
-      const tg = group(chest, s * 1.6, 2.2, -1.9, -0.5, 0, s * 0.25);
+      const tg = group(chest, s * 1.7, 2.0, -1.4, -0.2, 0, -s * 0.32);
       thrMeshes.push(attach(tg, 'ves_thruster'));
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.75, 4, 10), glow(0x70d8ff, 0.85));
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.5, 4, 10), glow(0x70d8ff, 0.85));
       f.rotation.x = Math.PI;
-      f.position.y = -3.6;
+      f.position.y = -4.9;
       tg.add(f);
       this.flames.push(f);
     }
     this.thrusterGroup = chest;
     // 腕
     const arm = (s) => {
-      const sh = group(chest, s * 3.1, 2.6, 0);
+      const sh = group(chest, s * 2.9, 2.2, 0);
       const meshes = [attach(sh, s > 0 ? 'ves_upperarm_L' : 'ves_upperarm_R')];
-      const el = group(sh, 0, -3.8, 0);
+      const el = group(sh, 0, -3.2, 0);
       meshes.push(attach(el, 'ves_forearm'));
-      const hand = group(el, 0, -3.6, 0);
+      const hand = group(el, 0, -2.8, 0);
       meshes.push(attach(hand, 'ves_hand'));
       return { sh, el, hand, meshes };
     };
     this.armL = arm(1);
     this.armR = arm(-1);
-    // 剣
-    const bladeG = this.bladeG = group(this.armR.hand, 0, 0, 0);
+    // 剣（右手）。盾はなく、正面からの弾は剣で弾く
+    const bladeG = this.bladeG = group(this.armR.hand, 0, -0.5, 0);
     const bladeMeshes = [attach(bladeG, 'ves_hilt')];
-    this.bladeBody = group(bladeG, 0, 0, 1.8);
+    this.bladeBody = group(bladeG, 0, 0, 1.4);
     const bladePiece = attach(this.bladeBody, 'ves_blade');
     bladeMeshes.push(bladePiece);
     this.bladeMesh = findMesh(bladePiece, (m) => m.material.emissive.getHex() !== 0);
     this.bladeGlowBase = this.bladeMesh.material.emissiveIntensity;
-    this.bladeTip = group(this.bladeBody, 0, 0, 13);
-    // 盾
-    const shieldG = group(this.armL.el, 1.0, -1.8, 0.4);
-    const shieldMeshes = [attach(shieldG, 'ves_shield')];
-    this.shieldG = shieldG;
+    this.bladeTip = group(this.bladeBody, 0, 0, 10.6);
 
     // 部位
     this.body = this.addPart({
       name: 'body', label: '胴体', meshes: [...pelvisMeshes, ...torsoMeshes, ...this.armL.meshes, ...this.armR.meshes], hp: 1e9, armor: 0.2, breakable: false, listed: false, coreShare: 0.5, staggerMul: 0.25,
       colliders: [{ obj: chest, off: new THREE.Vector3(0, 1.6, 0), r: 3.0 }, { obj: torso, off: new THREE.Vector3(0, 0.6, 0), r: 2.2 }, { obj: hips, off: new THREE.Vector3(0, 0, 0), r: 2.2 }, { obj: head, off: new THREE.Vector3(0, 0.7, 0), r: 1.3 }],
     });
-    this.shield = this.addPart({
-      name: 'shield', label: '盾', meshes: shieldMeshes, hp: 240, armor: 1, breakStagger: 25, coreShare: 0.05,
-      colliders: [{ obj: shieldG, off: new THREE.Vector3(0, 2, 0), r: 2.4 }, { obj: shieldG, off: new THREE.Vector3(0, -2, 0), r: 2.4 }],
-      onBreak: () => { shieldG.visible = false; this.radio('shieldBroken', true); },
-    });
     this.thrusters = this.addPart({
-      name: 'thrusters', label: '背部スラスター', meshes: thrMeshes, hp: 220, armor: 1, breakStagger: 35, coreShare: 0.1,
-      colliders: [{ obj: chest, off: new THREE.Vector3(-1.6, 2.2, -2.2), r: 1.5 }, { obj: chest, off: new THREE.Vector3(1.6, 2.2, -2.2), r: 1.5 }],
+      name: 'thrusters', label: '背中の推進翼', meshes: thrMeshes, hp: 220, armor: 1, breakStagger: 35, coreShare: 0.1,
+      colliders: [-1, 1].flatMap((s) => [{ obj: chest, off: new THREE.Vector3(s * 2.0, 2.4, -1.7), r: 1.4 }, { obj: chest, off: new THREE.Vector3(s * 2.6, 4.6, -2.0), r: 1.3 }]),
       onBreak: () => { for (const f of this.flames) f.visible = false; this.radio('thrusterBroken', true); },
     });
     this.blade = this.addPart({
       name: 'blade', label: '光の剣', meshes: bladeMeshes, hp: 260, armor: 0.8, breakStagger: 20, coreShare: 0.05,
-      colliders: [{ obj: this.bladeBody, off: new THREE.Vector3(0, 0, 4), r: 1.2 }, { obj: this.bladeBody, off: new THREE.Vector3(0, 0, 9), r: 1.2 }],
+      colliders: [{ obj: this.bladeBody, off: new THREE.Vector3(0, 0, 3.5), r: 1.2 }, { obj: this.bladeBody, off: new THREE.Vector3(0, 0, 7.5), r: 1.2 }],
       onBreak: () => { this.bladeBody.scale.z = 0.35; this.radio('bladeBroken', true); },
     });
     this.legs = this.addPart({
       name: 'legs', label: '脚部', meshes: legMeshes, hp: 380, armor: 1, staggerMul: 0.16, breakStagger: 40, coreShare: 0.1,
-      colliders: this.legJ.flatMap((l) => [{ obj: l.hip, off: new THREE.Vector3(0, -2.4, 0), r: 1.6 }, { obj: l.knee, off: new THREE.Vector3(0, -2.4, 0), r: 1.4 }]),
+      colliders: this.legJ.flatMap((l) => [{ obj: l.hip, off: new THREE.Vector3(0, -2.2, 0), r: 1.6 }, { obj: l.knee, off: new THREE.Vector3(0, -2.2, 0), r: 1.4 }]),
       onBreak: () => this.radio('legBroken', true),
     });
     this.addPart({
       name: 'core', label: '胸部コア', isCore: true, meshes: [corePiece], hp: 1, breakable: false, listed: false,
-      colliders: [{ obj: chest, off: new THREE.Vector3(0, 1.6, 1.4), r: 1.6 }],
+      colliders: [{ obj: chest, off: new THREE.Vector3(0, 1.6, 1.3), r: 1.6 }],
     });
     this.coreAnchor = group(chest, 0, 1.0, 4.4);
   }
 
-  // 正面からの弾は盾で受ける。背後からは痛い
+  // 構えた剣で正面からの弾を弾く。背後からは痛い
   damageMod(part, point, dir, kind) {
     if (kind === 'pile') return 1;
     const f = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const inc = dir ? new THREE.Vector3(-dir.x, 0, -dir.z).normalize() : f;
     const front = inc.dot(f);
-    if (this.state === 'guard' && !this.shield.broken && front > 0.2 && part !== this.thrusters) {
+    if (this.state === 'guard' && !this.blade.broken && front > 0.2 && part !== this.thrusters) {
       this.G.fx.sparks(point, 0x80e0ff, 3, 10);
       this.G.sound.play('shield');
       this.blocked = (this.blocked ?? 0) + 1;
-      return part === this.shield ? 0.5 : 0.06;
+      return part === this.blade ? 0.5 : 0.06;
     }
     if (front < -0.5 && this.state === 'guard') { this.radio('backstab'); return 1.4; }
     return 1;
@@ -256,9 +245,9 @@ export class Vesper extends Boss {
         const mv = side.multiplyScalar(0.8).addScaledVector(toP, radial);
         this.root.position.addScaledVector(mv, this.speed * dt);
         moving = mv.length();
-        // 正面から撃たれ続けたら盾で受ける
+        // 正面から撃たれ続けたら剣を構えて弾く
         const frontDmg = this.recent.filter((r) => r.front).reduce((a, r) => a + r.eff, 0);
-        if (!this.shield.broken && frontDmg > 30 && G.time > (this.guardUntil ?? 0)) { this.guardUntil = G.time + 6; this.setState('guard'); break; }
+        if (!this.blade.broken && frontDmg > 30 && G.time > (this.guardUntil ?? 0)) { this.guardUntil = G.time + 6; this.setState('guard'); break; }
         this.atkCd -= dt;
         if (this.atkCd <= 0) this.chooseAttack(dist);
         break;
@@ -268,7 +257,7 @@ export class Vesper extends Boss {
         this.poseSpeed = 14;
         this.facePlayer(dt, 6);
         if (!d.said) { d.said = true; this.radio('guard'); this.blocked = 0; }
-        if (t > 1.8 || this.shield.broken) {
+        if (t > 1.8 || this.blade.broken) {
           // 防いだ後は反撃の突進
           if (this.canDash) { this.setState('lunge'); this.stateData.quick = true; }
           else this.setState('sweep');
@@ -395,7 +384,7 @@ export class Vesper extends Boss {
     if (moving > 0.1) this.walkPhase += dt * this.speed * 0.6;
     const sw = moving > 0.1 ? Math.sin(this.walkPhase) * 0.5 : 0;
     const j = this.j;
-    this.hips.position.y = 10.4 + j.hipsY + Math.abs(sw) * 0.3;
+    this.hips.position.y = 10.2 + j.hipsY + Math.abs(sw) * 0.3;
     this.torso.rotation.set(j.torsoX, j.torsoY, 0);
     this.head.rotation.x = j.headX;
     this.armL.sh.rotation.set(j.lShX, 0, j.lShZ);
@@ -440,7 +429,7 @@ export class Vesper extends Boss {
   dyingPose(dt) {
     const j = this.j;
     for (const k in POSES.kneel) j[k] = damp(j[k], POSES.kneel[k], 2, dt);
-    this.hips.position.y = 10.4 + j.hipsY;
+    this.hips.position.y = 10.2 + j.hipsY;
     this.torso.rotation.x = damp(this.torso.rotation.x, 0.9, 1, dt);
     this.armR.sh.rotation.x = damp(this.armR.sh.rotation.x, -0.2, 2, dt);
     for (const f of this.flames) f.visible = false;
