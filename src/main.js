@@ -12,6 +12,7 @@ import { Maestro, MAESTRO_INFO } from './bosses/maestro.js';
 import { Dredge, DREDGE_INFO } from './bosses/dredge.js';
 import { loadModels, pickVariants } from './models.js';
 import { Lock } from './lock.js';
+import { Gallery } from './gallery.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -40,10 +41,11 @@ container.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 2000);
 // 光の滲み（ブルーム）。明るさが閾値を超えた所だけがにじむ。?lowgfx で切る
-let composer = null, bloom = null;
+let composer = null, bloom = null, renderPass = null;
 if (!LOW) {
   composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
+  renderPass = new RenderPass(scene, camera);
+  composer.addPass(renderPass);
   bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.55, 0.45, 1.6);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -58,7 +60,7 @@ addEventListener('resize', () => {
 // ---- ゲーム全体の状態 ----
 const G = {
   scene, camera, renderer,
-  state: 'menu', // menu | battle | paused | victory | defeat
+  state: 'menu', // menu | gallery | battle | paused | victory | defeat
   time: 0, realTime: 0, timeScale: 1, hitstopT: 0,
   boss: null, bossId: 'borg',
   aim: { point: new THREE.Vector3(), target: null },
@@ -77,6 +79,7 @@ await loadModels('./models/');
 G.player = new Player(G);
 G.cam = new CameraRig(camera);
 G.lock = new Lock(G);
+G.gallery = new Gallery(G, BOSSES);
 
 G.addShake = (amount) => { G.cam.shake = Math.min(1, G.cam.shake + amount); };
 G.hitstop = (t) => { G.hitstopT = Math.max(G.hitstopT, t); };
@@ -155,7 +158,12 @@ function showTitle() {
   G.player.root.visible = false;
   G.menuView = 'title';
   if (!G.boss) spawnBoss(G.bossId);
-  G.ui.title(() => { G.sound.init(); G.sound.play('ui'); G.sound.startMusic('title'); showSelect(); });
+  const enter = (next) => () => { G.sound.init(); G.sound.play('ui'); G.sound.startMusic('title'); next(); };
+  G.ui.title(enter(showSelect), enter(showGallery));
+}
+function showGallery() {
+  G.state = 'gallery';
+  G.gallery.open(showTitle);
 }
 function showSelect() {
   G.state = 'menu';
@@ -218,7 +226,7 @@ function resume() {
   G.state = 'battle';
 }
 G.ui.onPause = () => { if (G.state === 'battle') pause(); };
-G.ui.onDodge = () => G.input.press('dodge');
+G.ui.onBoost = () => G.input.press('boost');
 G.ui.onPickPart = (part) => { if (G.state === 'battle') G.lock.pick(part); };
 G.input.onStick = (st) => G.ui.stick(st);
 addEventListener('keydown', (e) => {
@@ -265,11 +273,17 @@ function frame(now) {
   if (G.hitstopT > 0) { G.hitstopT -= rdt; dt = 0; } // ヒットストップ
   if (G.state === 'paused') dt = 0;
   step(dt, rdt);
-  if (composer) composer.render(rdt); else renderer.render(scene, camera);
+  const view = G.state === 'gallery' ? G.gallery : G;
+  if (view === G.gallery && !view.showsModel) { /* 絵が画面を覆っているので、3D は描かない */ } else if (composer) {
+    renderPass.scene = view.scene;
+    renderPass.camera = view.camera;
+    composer.render(rdt);
+  } else renderer.render(view.scene, view.camera);
   G.input.endFrame(rdt);
 }
 
 function step(dt, rdt) {
+  if (G.state === 'gallery') { G.gallery.update(rdt); return; }
   const inBattle = G.state === 'battle' || G.state === 'victory' || G.state === 'defeat';
   G.time += dt;
   if (inBattle) {
@@ -302,11 +316,12 @@ function step(dt, rdt) {
       // タイトルではボスを画面の右に、選択画面では上に置く
       const c = b.root.position;
       const air = b.def.name === 'マエストロ';
-      const r = (air ? 66 : 58) + (G.menuView === 'title' ? 0 : 14);
-      camera.position.set(c.x + Math.sin(menuAng) * r, air ? 8 : 7, c.z + Math.cos(menuAng) * r);
+      const S = b.S;
+      const r = ((air ? 66 : 58) + (G.menuView === 'title' ? 0 : 14)) * S;
+      camera.position.set(c.x + Math.sin(menuAng) * r, (air ? 8 : 7) * S, c.z + Math.cos(menuAng) * r);
       const fx = -Math.sin(menuAng), fz = -Math.cos(menuAng);
-      const side = G.menuView === 'title' ? 16 : 0;
-      const ty = (air ? 24 : 11) + (G.menuView === 'title' ? 0 : -15);
+      const side = (G.menuView === 'title' ? 16 : 0) * S;
+      const ty = (air ? 19 : 11 * S) + (G.menuView === 'title' ? 0 : -15 * S);
       camera.lookAt(c.x + fz * side, ty, c.z - fx * side);
       camera.fov = 50;
       camera.updateProjectionMatrix();

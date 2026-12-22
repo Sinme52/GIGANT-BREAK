@@ -58,3 +58,14 @@ node tools/test/look_maestro.js /tmp/g  # マエストロの横・前・指揮�
 `blender -b -P tools/refview2.py -- player /tmp/v front,side,back build`（build はその場で組む。圧縮前の .glb も渡せる）
 `python3 tools/overlay.py /mnt/project-files/concept-art/player/player /tmp/v /tmp/v.jpg` 赤=三面図だけ、青=モデルだけ、輪郭の重なり（IoU）も出す。
 自機の関節を変えたら、blender/player.py の js_consts() が出す値を src/player.js に写す。
+
+## 弾・爆発の絵を作り直す
+下絵（画像生成、プロンプトは同名の .json）を差し替えてから詰め直す。白黒の絵は明るさだけを使い、色はゲーム側で付ける。
+```bash
+python3 tools/fx_atlas.py <下絵のフォルダ> fx
+python3 -m http.server 8765 &
+node tools/test/fx.js borg mortar:66-74-82,cannon:46      # /tmp/gbfx に攻撃ごとのコマを撮る
+```
+
+## 図鑑のコンセプト画を入れ替える
+`python3 tools/concept_art.py <元の絵のフォルダ>`（軽い webp にして art/ に書き出す。機体を足すときは中の一覧と src/gallery.js の NO_CONCEPT・RIGHT_SIDE も見る）

@@ -20,7 +20,7 @@ export class Input {
       if (e.repeat) return;
       this.down.add(e.code);
       this.buffer.set(e.code, INPUT_BUFFER);
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Space') this.press('dodge');
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Space') this.press('boost');
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => { this.down.clear(); this.releaseStick(); });

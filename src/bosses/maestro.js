@@ -57,6 +57,7 @@ const LINES = {
 };
 
 // ドローン（ボスの手下）
+const DRONE_SCALE = 1.5;
 class Drone extends Hittable {
   constructor(boss, pos) {
     const G = boss.G;
@@ -65,6 +66,7 @@ class Drone extends Hittable {
     const m1 = findMesh(piece, (m) => m.material.emissive.getHex() === 0);
     m1.material = m1.material.clone();
     g.position.copy(pos);
+    g.scale.setScalar(DRONE_SCALE);
     G.scene.add(g);
     super({ name: 'drone', label: 'ドローン', colliders: [{ obj: g, r: 1.7 }], hp: 30, armor: 1, solid: false });
     this.boss = boss;
@@ -92,8 +94,8 @@ class Drone extends Hittable {
     if (this.cd <= 0 && !G.boss.dead && G.state === 'battle') {
       this.cd = rand(1.8, 2.8) * (this.boss.phase >= 2 ? 0.75 : 1);
       const dir = pl.center.clone().sub(this.mesh.position).normalize();
-      G.combat.shell({ pos: this.mesh.position.clone(), vel: dir.multiplyScalar(38), r: 0.55, dmg: 7, color: 0xff50c0, life: 4 });
-      G.fx.muzzle(this.mesh.position, 0xff80e0);
+      G.combat.shell({ pos: this.mesh.position.clone(), vel: dir.multiplyScalar(38), r: 0.55, dmg: 7, color: 0xff50c0, look: 'plasma', life: 4 });
+      G.fx.muzzle(this.mesh.position, 0xff60d0, 2.4);
     }
     this.flash = Math.max(0, this.flash - dt * 8);
     this.body.material.emissive?.setScalar(this.flash);
@@ -128,13 +130,16 @@ class Shield extends Hittable {
   }
 }
 
+const FLY_Y = 34;     // ふだんの高さ（腰の位置）
+const DOWN_Y = 7.5;   // 墜落したときの高さ（倍率を掛ける前）
+
 export class Maestro extends Boss {
   constructor(G) {
-    super(G, { name: 'マエストロ', coreHp: 1700, staggerMax: 1e9, downDuration: 9, radioColor: '#ff70d0', lines: LINES });
+    super(G, { name: 'マエストロ', height: 26.7, coreHp: 1700, staggerMax: 1e9, downDuration: 9, radioColor: '#ff70d0', lines: LINES });
     this.build();
-    this.root.position.set(0, 26, 45);
+    this.root.position.set(0, FLY_Y, 45);
     this.yaw = Math.PI;
-    this.alt = 26;
+    this.alt = FLY_Y;
     this.atkCd = 2.5;
     this.waypoint = null;
     this.setState('intro');
@@ -281,7 +286,7 @@ export class Maestro extends Boss {
     this.extra.push(this.shield);
 
     // 下を照らすスポットライト（夜の舞台）
-    this.spot = new THREE.SpotLight(0xff80e0, 300, 90, 0.5, 0.6, 1.5);
+    this.spot = new THREE.SpotLight(0xff80e0, 600, 140, 0.5, 0.6, 1.5);
     this.spot.position.set(0, -12, 0);
     body.add(this.spot);
     body.add(this.spot.target);
@@ -342,15 +347,16 @@ export class Maestro extends Boss {
     const d = this.stateData;
     const pos = this.root.position;
     const hd = hdist(pos, pl.pos);
-    let speed = this.phase >= 2 ? 11 : 8;
+    const S = this.S;
+    let speed = this.phase >= 2 ? 14 : 10;
     let conduct = 0;
-    let altT = 26;
+    let altT = FLY_Y;
 
     // 近づかれたら逃げる
-    if (!this.down && st !== 'intro' && hd < 20 && pl.pos.y > 8) {
+    if (!this.down && st !== 'intro' && hd < 18 * S && pl.pos.y > 8 * S) {
       this.radio('near');
       this.waypoint = null;
-      speed = 22;
+      speed = 28;
       d.panic = true;
     }
 
@@ -361,7 +367,7 @@ export class Maestro extends Boss {
         if (t > 3.2) this.setState('idle');
         break;
       case 'flee':
-        speed = 20;
+        speed = 26;
         if (t > 2) this.setState('idle');
         // fallthrough 的に移動だけ
         this.move(dt, speed);
@@ -379,7 +385,7 @@ export class Maestro extends Boss {
           this.radio('summon');
           const n = Math.min(this.phase >= 2 ? 4 : 3, 7 - this.minions.length);
           for (let i = 0; i < n; i++) {
-            const p = pos.clone().add(new THREE.Vector3(rand(-6, 6), -3, rand(-6, 6)));
+            const p = pos.clone().add(new THREE.Vector3(rand(-6, 6), -3, rand(-6, 6)).multiplyScalar(S));
             this.minions.push(new Drone(this, p));
             G.fx.sparks(p, 0xff80e0, 8, 10);
           }
@@ -399,12 +405,12 @@ export class Maestro extends Boss {
           const center = new THREE.Vector3(pl.pos.x * 0.5 + pos.x * 0.5, 0, pl.pos.z * 0.5 + pos.z * 0.5);
           this.turrets.forEach((tip, i) => {
             G.combat.beam({
-              warn: 1.2, fire: this.phase >= 2 ? 3.2 : 2.6, width: 1.6, dmg: 18, color: 0xff60d0, warnColor: 0xff2090,
+              warn: 1.2, fire: this.phase >= 2 ? 3.2 : 2.6, width: 2.2, dmg: 18, color: 0xff60d0, warnColor: 0xff2090,
               ends: (bt) => {
                 const a = tip.getWorldPosition(new THREE.Vector3());
                 if (this.turretPart.broken || this.dead || this.down) return [a, a];
                 const ang = a0 + i * (TAU / 4) + Math.max(0, bt - 1.2) * spin;
-                const r = 6 + Math.min(bt, 1.2) / 1.2 * 22 + Math.sin(bt * 1.5) * 6;
+                const r = 8 + Math.min(bt, 1.2) / 1.2 * 28 + Math.sin(bt * 1.5) * 6;
                 return [a, new THREE.Vector3(center.x + Math.sin(ang) * r, 0, center.z + Math.cos(ang) * r)];
               },
             });
@@ -431,27 +437,23 @@ export class Maestro extends Boss {
           const target = pl.pos.clone().add(new THREE.Vector3(rand(-14, 14), 0, rand(-14, 14)));
           if (d.fired % 3 === 0) target.copy(pl.pos).add(new THREE.Vector3(pl.vel.x, 0, pl.vel.z).multiplyScalar(1.2));
           target.y = 0;
-          const from = pos.clone().add(new THREE.Vector3(0, -2, 0));
+          const from = pos.clone().add(new THREE.Vector3(0, -2 * S, 0));
           const T = 1.5, g = 20;
           const vel = new THREE.Vector3((target.x - from.x) / T, (target.y - from.y + 0.5 * g * T * T) / T, (target.z - from.z) / T);
           const marker = G.fx.marker(target, 5, T, 0xff3090);
-          G.combat.shell({ pos: from, vel, grav: g, r: 0.9, dmg: 14, blast: 5, color: 0xff50c0, trail: 0xff80e0, marker, size: 0.8, life: T + 1 });
+          G.combat.shell({ pos: from, vel, grav: g, r: 0.9, dmg: 14, blast: 5, look: 'plasma', color: 0xff50c0, trail: 0xff80e0, marker, size: 0.8, life: T + 1 });
           d.fired++;
         }
         if (t > 0.4 + n * 0.12 + 1.2) this.endAttack();
         break;
       }
-      case 'down':
-        altT = 7.5;
-        break;
       case 'rise':
-        altT = 26;
         if (t > 2.2) { this.atkCd = 1; this.setState('idle'); }
         break;
     }
 
     // 高度と傾き
-    if (this.down) altT = 7.5;
+    if (this.down) altT = DOWN_Y * S;
     this.alt = damp(this.alt, altT + (this.down ? 0 : Math.sin(G.time * 0.8) * 1.5), this.down ? 1.6 : 1.2, dt);
     pos.y = this.alt;
     const tiltT = this.down ? 0.22 : 0;
@@ -481,7 +483,7 @@ export class Maestro extends Boss {
       const a = p.a0 + G.time * 0.5;
       p.pg.position.set(Math.sin(a) * 20, Math.sin(G.time * 1.3 + p.a0) * 3, Math.cos(a) * 20);
       p.pg.rotation.y += dt * 2;
-      const from = this.root.position.clone();
+      const from = pos.clone();
       const to = p.pg.getWorldPosition(new THREE.Vector3());
       G.fx.setBeam(p.link, from, to);
       p.link.material.opacity = 0.4 + Math.sin(G.time * 6 + p.a0) * 0.2;
@@ -498,7 +500,7 @@ export class Maestro extends Boss {
     this.coreGlow.material.emissiveIntensity = this.coreGlowBase * ((this.down ? 3 : 1) + Math.sin(G.time * 6) * 0.3);
     const blink = Math.floor(G.time * 6);
     this.rimLights.forEach((l, i) => { l.visible = this.down ? (blink + i) % 2 === 0 : (blink + i) % 4 !== 0; });
-    if (this.down && Math.random() < dt * 8) G.fx.smoke(pos.clone().add(new THREE.Vector3(rand(-8, 8), 1, rand(-8, 8))), 5, 0x2a2026, 2);
+    if (this.down && Math.random() < dt * 8) G.fx.smoke(pos.clone().add(new THREE.Vector3(rand(-8, 8), 1, rand(-8, 8)).multiplyScalar(S)), 5 * S, 0x2a2026, 2);
   }
 
   move(dt, speed) {
@@ -506,9 +508,9 @@ export class Maestro extends Boss {
     const pl = G.player;
     const pos = this.root.position;
     if (!this.waypoint || hdist(pos, this.waypoint) < 4) {
-      // プレイヤーから 32〜48m 離れた場所を選ぶ
+      // プレイヤーから 48〜66m 離れた場所を選ぶ
       for (let k = 0; k < 8; k++) {
-        const a = rand(0, TAU), r = rand(32, 48);
+        const a = rand(0, TAU), r = rand(48, 66);
         const w = new THREE.Vector3(pl.pos.x + Math.sin(a) * r, 0, pl.pos.z + Math.cos(a) * r);
         if (Math.hypot(w.x, w.z) < 95) { this.waypoint = w; break; }
       }
@@ -530,16 +532,12 @@ export class Maestro extends Boss {
     const gap = rand(0, TAU);
     const gapW = 0.55;
     const orbs = [];
-    const geo = new THREE.SphereGeometry(1, 8, 6);
-    const m = glow(0xffb0f0);
     for (let i = 0; i < N; i++) {
       const a = (i / N) * TAU;
       const da = Math.abs(((a - gap + Math.PI * 3) % TAU) - Math.PI);
       if (da < gapW) continue;
-      const mesh = new THREE.Mesh(geo, m);
-      mesh.scale.setScalar(1.1);
-      mesh.position.copy(center);
-      G.scene.add(mesh);
+      // 当たり判定は半径 1.1m。電撃をまとった光の弾の絵で描く
+      const mesh = G.fx.sprite(center, { art: 'orb', s0: 6, color: 0xff50c8, gain: 3.6, cover: 0.75, rot: a, spin: 6 });
       orbs.push({ a, mesh, alive: true });
     }
     G.sound.play('beam', 0.4);
@@ -559,12 +557,13 @@ export class Maestro extends Boss {
           o.mesh.position.set(center.x + Math.sin(o.a) * r, y, center.z + Math.cos(o.a) * r);
           if (o.mesh.position.distanceTo(pl.center) < pl.radius + 1.1) {
             pl.damage(12, o.mesh.position);
-            o.alive = false; G.scene.remove(o.mesh);
+            o.alive = false; o.mesh.remove();
+            G.fx.explosion(o.mesh.position, 0.15, 'plasma', 0xff50c8);
           }
         }
         if (!any || r > 120) { h.dispose(); return false; }
       },
-      dispose: () => { for (const o of orbs) if (o.alive) { G.scene.remove(o.mesh); o.alive = false; } },
+      dispose: () => { for (const o of orbs) if (o.alive) { o.mesh.remove(); o.alive = false; } },
     };
     G.combat.hazards.push(h);
   }
@@ -590,7 +589,7 @@ export class Maestro extends Boss {
   }
 
   dyingPose(dt) {
-    this.alt = damp(this.alt, 2, 0.6, dt);
+    this.alt = damp(this.alt, 2 * this.S, 0.6, dt);
     this.root.position.y = this.alt;
     this.disc.rotation.z = damp(this.disc.rotation.z, 0.5, 0.6, dt);
   }
