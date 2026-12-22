@@ -13,13 +13,13 @@ export const MAESTRO_INFO = {
   music: 'maestro',
   color: '#ff70d0',
   stars: 3,
-  blurb: '夜空に浮かぶ円盤。防壁ポッド3基がシールドを張り、ドローン・回転ビーム・弾の輪で攻めてくる。ポッドを壊すとシールドが消え、左右のエンジンを壊すと墜落する。',
+  blurb: '夜空に浮かぶ人型の指揮者。肋骨の中にマゼンタの核、頭上に光輪。防壁ビット3基がシールドを張り、ドローン・回転ビーム・弾の輪で攻めてくる。ビットを壊すとシールドが消え、腰の左右の格納ポッドを壊すと墜落する。',
   personality: '臆病で尊大な指揮者。近づかれると取り乱して逃げる。',
-  hint: '弾の輪には必ず隙間がある。ビームは回るので回転と同じ向きに回れ。防壁ポッドを落とすまでシールドは消えない。',
+  hint: '弾の輪には必ず隙間がある。ビームは回るので回転と同じ向きに回れ。防壁ビットを落とすまでシールドは消えない。',
   orders: [
-    { part: 'pod', first: 'カザマだ。あの泡のようなシールドに弾は通らん。周りを回っている防壁ポッドから落とせ。', line: '次の防壁ポッドだ。全部落とせばシールドが消える！' },
-    { part: 'engine', line: 'シールドが消えた！ 左右のエンジンを壊して引きずり下ろせ！' },
-    { part: 'turrets', line: '下面のビーム砲台を潰せ。' },
+    { part: 'pod', first: 'カザマだ。あの泡のようなシールドに弾は通らん。周りを回っている防壁ビットから落とせ。', line: '次の防壁ビットだ。全部落とせばシールドが消える！' },
+    { part: 'engine', line: 'シールドが消えた！ 腰の左右の格納ポッドを壊して引きずり下ろせ！' },
+    { part: 'turrets', line: '輪の下のビーム砲台を潰せ。' },
   ],
 };
 
@@ -30,13 +30,13 @@ const LINES = {
   rings: ['フォルティッシモ！', 'クレッシェンドォ！'],
   rain: ['喝采の雨を！'],
   near: ['近い近い近い！', '舞台に上がるな！ 客席へ戻りたまえ！'],
-  podBroken: ['わ、私の防壁が！ 高かったんだぞあれは！', 'ポッドがまた一つ…！ 誰か修理を！'],
+  podBroken: ['わ、私の防壁が！ 高かったんだぞあれは！', 'ビットがまた一つ…！ 誰か修理を！'],
   shieldDown: ['防壁全損…だと…？ 下がれ、下がれ下がれ！'],
-  engineBroken: ['エンジンがぁ！ 片肺で飛べと言うのか！'],
+  engineBroken: ['ポッドがぁ！ 片肺で飛べと言うのか！'],
   down: ['墜落ッ…！ 誰か！ 誰か私を守れぇ！'],
   latched: ['やめろ、触るな！ 指揮台に上がるなぁ！'],
   phase2: ['…もういい。即興演奏(アドリブ)の時間だ。'],
-  recover: ['予備エンジン点火！ ふ、ふはは、まだ幕は下りんぞ！'],
+  recover: ['予備動力点火！ ふ、ふはは、まだ幕は下りんぞ！'],
   playerHit: ['ブラボー！ …私の楽団に、な！', 'ほらほら、拍子を外しているぞ！'],
   droneDown: ['私の楽団員を！'],
   lowHp: ['な、なぜだ…完璧な楽譜だったのに…'],
@@ -128,81 +128,110 @@ export class Maestro extends Boss {
   }
 
   build() {
+    // 胴体（腰が原点）。名前の disc は傾き・墜落の処理で使う
+    const body = this.disc = group(this.root, 0, 0, 0);
+    const hullMeshes = [attach(body, 'mae_body')];
+    // 胸と、肋骨の中の核（前からだけ見える）
+    const chest = this.dome = group(body, 0, 5.6, 0);
+    const corePiece = attach(chest, 'mae_core');
+    this.coreGlow = findMesh(corePiece, (m) => m.material.emissive.getHex() !== 0);
+    this.coreGlowBase = this.coreGlow.material.emissiveIntensity;
+    // 肋骨は左右に分かれ、背骨の横の蝶番でダウン中に前へ開く
+    this.ribs = [];
+    for (const s of [1, -1]) {
+      const rg = group(chest, s * 0.45, 0, -2.3);
+      hullMeshes.push(attach(rg, s > 0 ? 'mae_rib_L' : 'mae_rib_R'));
+      this.ribs.push({ rg, s });
+    }
+    const head = this.head = group(chest, 0, 3.7, 0.2);
+    hullMeshes.push(attach(head, 'mae_head'));
+    // 腕（右手に指揮棒）
+    const arm = (s) => {
+      const sh = group(chest, s * 4.6, 2.0, 0, 0, 0, s * 0.33);
+      const meshes = [attach(sh, s > 0 ? 'mae_uarm_L' : 'mae_uarm_R')];
+      const el = group(sh, 0, -5.6, 0, 0, 0, s * 0.22);
+      meshes.push(attach(el, 'mae_farm'));
+      const hand = group(el, 0, -3.7, 0);
+      meshes.push(attach(hand, s > 0 ? 'mae_hand_L' : 'mae_hand_R'));
+      return { sh, el, hand, s };
+    };
+    this.armL = arm(1);
+    this.armR = arm(-1);
+    for (const a of [this.armL, this.armR]) a.sh.traverse((o) => { if (o.isMesh && !hullMeshes.includes(o)) hullMeshes.push(o); });
+    const baton = this.baton = group(this.armR.hand, 0, -0.9, 0.55, 0, 0, 0.35);
+    hullMeshes.push(attach(baton, 'mae_baton'));
+    this.batonTip = sphere(baton, 0.45, glow(0xffffff), 0, 6.3, 0, 8);
+    // 下の3つの輪（交互に回る）
+    this.rings = [-4.8, -7.2, -8.8].map((y, i) => {
+      const rg = group(body, 0, y, 0);
+      hullMeshes.push(attach(rg, 'mae_ring' + (i + 1)));
+      return rg;
+    });
+    // 上の輪の明かり
     const pink = glow(0xff60d0);
-    const disc = this.disc = group(this.root, 0, 0, 0);
-    const hullMeshes = [attach(disc, 'mae_disc')];
-    // 縁のライト
     this.rimLights = [];
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU;
-      const l = sphere(disc, 0.35, pink, Math.sin(a) * 12.3, 0.3, Math.cos(a) * 12.3, 6);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      const l = sphere(this.rings[0], 0.28, pink, Math.sin(a) * 6.95, 0, Math.cos(a) * 6.95, 6);
       l.castShadow = false;
       this.rimLights.push(l);
     }
-    // 頂部のドームと炉心
-    const dome = this.dome = group(disc, 0, 2.5, 0);
-    const corePiece = attach(dome, 'mae_core');
-    this.coreGlow = findMesh(corePiece, (m) => m.material.emissive.getHex() !== 0);
-    this.coreGlowBase = this.coreGlow.material.emissiveIntensity;
-    this.ribs = [];
-    for (let i = 0; i < 6; i++) {
-      const rg = group(dome, 0, 0, 0, 0, (i / 6) * TAU, 0);
-      const rib = group(rg, 0, 2.2, 3.2, -0.55, 0, 0);
-      hullMeshes.push(attach(rib, 'mae_rib'));
-      this.ribs.push(rg);
-    }
-    // 指揮棒
-    const baton = this.baton = group(dome, 0, 4.4, 0);
-    hullMeshes.push(attach(baton, 'mae_baton'));
-    this.batonTip = sphere(baton, 0.6, glow(0xffffff), 0, 9.2, 0, 8);
 
     this.hull = this.addPart({
       name: 'hull', label: '船体', meshes: hullMeshes, hp: 1e9, armor: 0.1, breakable: false, listed: false, coreShare: 0.4,
-      colliders: [{ obj: disc, off: new THREE.Vector3(0, 0, 0), r: 6 }, { obj: disc, off: new THREE.Vector3(7, 0, 0), r: 4 }, { obj: disc, off: new THREE.Vector3(-7, 0, 0), r: 4 }, { obj: disc, off: new THREE.Vector3(0, 0, 7), r: 4 }, { obj: disc, off: new THREE.Vector3(0, 0, -7), r: 4 }],
+      colliders: [
+        { obj: chest, off: new THREE.Vector3(0, 0.4, -0.8), r: 3.8 },
+        { obj: body, off: new THREE.Vector3(0, -0.4, 0), r: 3.0 },
+        { obj: body, off: new THREE.Vector3(0, -5, 0), r: 2.2 },
+        { obj: body, off: new THREE.Vector3(0, -8.3, 0), r: 1.5 },
+        { obj: head, off: new THREE.Vector3(0, 1.6, 0.2), r: 1.7 },
+        { obj: this.armL.sh, off: new THREE.Vector3(0.7, 0.5, 0), r: 2.2 },
+        { obj: this.armR.sh, off: new THREE.Vector3(-0.7, 0.5, 0), r: 2.2 },
+      ],
     });
 
-    // 下面のビーム砲台
+    // 上の輪の下面のビーム砲台
     this.turrets = [];
     const tMeshes = [];
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * TAU + Math.PI / 4;
-      const tg = group(disc, Math.sin(a) * 6.5, -2.4, Math.cos(a) * 6.5);
+      const tg = group(this.rings[0], Math.sin(a) * 6.6, -0.45, Math.cos(a) * 6.6);
       tMeshes.push(attach(tg, 'mae_turret'));
-      const tip = group(tg, 0, -2.1, 0);
+      const tip = group(tg, 0, -1.6, 0);
       this.turrets.push(tip);
     }
     this.turretPart = this.addPart({
       name: 'turrets', label: 'ビーム砲台', meshes: tMeshes, hp: 300, armor: 1, coreShare: 0.1,
-      colliders: this.turrets.map((t) => ({ obj: t.parent, r: 1.8 })),
+      colliders: this.turrets.map((t) => ({ obj: t.parent, r: 1.6 })),
       onBreak: () => this.radio('podBroken', true),
     });
 
-    // エンジン（左右）
+    // 腰の左右の格納ポッド（二枚貝）。下へ浮力の光を噴く。両方壊すと墜落
     this.engines = [];
     for (const s of [-1, 1]) {
-      const eg = group(disc, s * 9.5, -1.2, 0);
-      const em = [attach(eg, 'mae_engine')];
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(1.4, 5, 12), glow(0x80a0ff, 0.8));
-      flame.rotation.x = -Math.PI / 2;
-      flame.position.z = -5.8;
+      const eg = group(body, s * 4.6, -0.6, 0);
+      const em = [attach(eg, 'mae_clam')];
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.7, 3.5, 12), glow(0xff70d8, 0.6));
+      flame.rotation.x = Math.PI;
+      flame.position.y = -4.6;
       eg.add(flame);
       const part = this.addPart({
-        name: 'engine' + s, label: s < 0 ? '右エンジン' : '左エンジン', meshes: em, hp: 200, armor: 1, coreShare: 0.1,
-        colliders: [{ obj: eg, off: new THREE.Vector3(0, 0, 2), r: 2.1 }, { obj: eg, off: new THREE.Vector3(0, 0, -2), r: 2.1 }],
+        name: 'engine' + s, label: s < 0 ? '右の格納ポッド' : '左の格納ポッド', meshes: em, hp: 200, armor: 1, coreShare: 0.1,
+        colliders: [{ obj: eg, off: new THREE.Vector3(0, 0, 0), r: 2.9 }],
         onBreak: () => { flame.visible = false; this.onEngineBroken(); },
       });
       this.engines.push({ eg, part, flame, s });
     }
 
-    // 防壁ポッド 3 基
+    // 防壁ビット 3 基（周りを回ってシールドを張る）
     this.pods = [];
     for (let i = 0; i < 3; i++) {
       const pg = group(this.root, 0, 0, 0);
       const pm = [attach(pg, 'mae_pod')];
       const link = this.G.fx.beamMesh(0xff60d0, 0.25);
       const part = this.addPart({
-        name: 'pod' + i, label: '防壁ポッド' + 'ABC'[i], meshes: pm, hp: 130, armor: 1, coreShare: 0.05,
-        colliders: [{ obj: pg, r: 2.5 }],
+        name: 'pod' + i, label: '防壁ビット' + 'ABC'[i], meshes: pm, hp: 130, armor: 1, coreShare: 0.05,
+        colliders: [{ obj: pg, r: 2.3 }],
         onBreak: () => { pg.visible = false; link.visible = false; this.onPodBroken(); },
       });
       this.pods.push({ pg, part, link, a0: (i / 3) * TAU });
@@ -226,23 +255,23 @@ export class Maestro extends Boss {
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide,
       }),
     );
-    disc.add(shieldMesh);
+    body.add(shieldMesh);
     this.shieldMesh = shieldMesh;
-    this.shield = new Shield(this, disc, shieldMesh);
+    this.shield = new Shield(this, body, shieldMesh);
     this.extra.push(this.shield);
 
     // 下を照らすスポットライト（夜の舞台）
-    this.spot = new THREE.SpotLight(0xff80e0, 600, 90, 0.5, 0.6, 1.5);
-    this.spot.position.set(0, -2, 0);
-    disc.add(this.spot);
-    disc.add(this.spot.target);
+    this.spot = new THREE.SpotLight(0xff80e0, 300, 90, 0.5, 0.6, 1.5);
+    this.spot.position.set(0, -12, 0);
+    body.add(this.spot);
+    body.add(this.spot.target);
     this.spot.target.position.set(0, -30, 0);
 
     this.addPart({
       name: 'core', label: '指揮核', isCore: true, meshes: [corePiece], hp: 1, breakable: false, listed: false,
-      colliders: [{ obj: dome, off: new THREE.Vector3(0, 1.2, 0), r: 3.3 }],
+      colliders: [{ obj: chest, off: new THREE.Vector3(0, 0.5, 1.0), r: 2.2 }],
     });
-    this.coreAnchor = group(dome, 0, 6, 0);
+    this.coreAnchor = group(chest, 0, 0.5, 4.5);
   }
 
   get podsAlive() { return this.pods.filter((p) => !p.part.broken).length; }
@@ -251,7 +280,7 @@ export class Maestro extends Boss {
       this.shield.enabled = false;
       this.shieldMesh.visible = false;
       this.radio('shieldDown', true);
-      this.G.ui.toast('シールド消滅！ エンジンを狙え', 2.5);
+      this.G.ui.toast('シールド消滅！ 格納ポッドを狙え', 2.5);
       this.G.sound.play('break');
       this.setState('flee');
     } else this.radio('podBroken', true);
@@ -263,14 +292,14 @@ export class Maestro extends Boss {
   onDown() { this.setState('down'); }
   onRecover() {
     if (this.phase === 1) { this.phase = 2; this.radio('phase2', true); } else this.radio('recover', true);
-    // 予備エンジン
+    // 予備動力（格納ポッドが息を吹き返す）
     for (const e of this.engines) {
       e.part.broken = false;
       e.part.hp = e.part.maxHp = 150;
       e.flame.visible = true;
       for (const m of e.part.meshes) { m.material.color.multiplyScalar(2.6); m.userData.baseEmissive.setRGB(0.05, 0.02, 0.08); }
     }
-    this.G.ui.toast('予備エンジン点火', 2);
+    this.G.ui.toast('予備動力点火', 2);
     this.setState('rise');
   }
   onLatched() { this.radio('latched', true); }
@@ -393,7 +422,7 @@ export class Maestro extends Boss {
         break;
       }
       case 'down':
-        altT = 5.5;
+        altT = 7.5;
         break;
       case 'rise':
         altT = 26;
@@ -402,17 +431,25 @@ export class Maestro extends Boss {
     }
 
     // 高度と傾き
-    if (this.down) altT = 5.5;
+    if (this.down) altT = 7.5;
     this.alt = damp(this.alt, altT + (this.down ? 0 : Math.sin(G.time * 0.8) * 1.5), this.down ? 1.6 : 1.2, dt);
     pos.y = this.alt;
     const tiltT = this.down ? 0.22 : 0;
     this.disc.rotation.z = damp(this.disc.rotation.z, tiltT + (this.engines[0].part.broken !== this.engines[1].part.broken ? (this.engines[0].part.broken ? -0.12 : 0.12) : 0), 2, dt);
-    this.disc.rotation.y += dt * (this.down ? 0 : 0.15);
+    // 体はいつも相手の方を向く（核は前からしか見えない）
+    if (!this.dead) this.facePlayer(dt, this.down ? 0.3 : 1.0);
+    for (const [i, r] of this.rings.entries()) r.rotation.y += dt * (this.down ? 0.1 : 1) * [0.4, -0.7, 1.1][i];
 
-    // 指揮棒を振る
+    // 右腕で指揮棒を振る。左腕は拍子をとる
     const bt = G.time * (conduct ? 4 + conduct : 1);
-    this.baton.rotation.z = damp(this.baton.rotation.z, conduct ? Math.sin(bt) * 0.7 : 0.1, 8, dt);
-    this.baton.rotation.x = damp(this.baton.rotation.x, conduct ? Math.cos(bt * 0.5) * 0.4 : 0, 8, dt);
+    const limp = this.down ? 1 : 0;
+    const rA = this.armR, lA = this.armL;
+    rA.sh.rotation.x = damp(rA.sh.rotation.x, limp ? 0.15 : conduct ? -1.1 + Math.sin(bt) * 0.45 : -0.15 + Math.sin(G.time * 0.7) * 0.05, 8, dt);
+    rA.sh.rotation.z = damp(rA.sh.rotation.z, -0.33 + (conduct && !limp ? Math.cos(bt * 0.5) * 0.35 - 0.2 : 0), 8, dt);
+    rA.el.rotation.x = damp(rA.el.rotation.x, limp ? 0 : conduct ? -0.8 + Math.sin(bt + 0.6) * 0.4 : -0.25, 8, dt);
+    lA.sh.rotation.x = damp(lA.sh.rotation.x, limp ? 0.15 : conduct ? -0.6 + Math.sin(bt * 0.5) * 0.25 : -0.1, 5, dt);
+    lA.el.rotation.x = damp(lA.el.rotation.x, limp ? 0 : conduct ? -0.7 : -0.2, 5, dt);
+    this.head.rotation.x = damp(this.head.rotation.x, limp ? 0.5 : conduct ? Math.sin(bt * 0.5) * 0.1 : 0, 4, dt);
 
     // ポッドの周回とリンク
     for (const p of this.pods) {
@@ -428,12 +465,12 @@ export class Maestro extends Boss {
     // シールドの見た目
     if (this.shield.enabled) {
       this.shield.flash = Math.max(0, this.shield.flash - dt * 4);
-      this.shieldMesh.material.uniforms.opacity.value = 0.1 + this.shield.flash * 0.25 + Math.sin(G.time * 3) * 0.03;
+      this.shieldMesh.material.uniforms.opacity.value = 0.05 + this.shield.flash * 0.25 + Math.sin(G.time * 3) * 0.015;
       this.shieldMesh.material.uniforms.time.value = G.time;
     }
-    // ドームの開閉
+    // 肋骨の開閉
     const open = this.down ? 1 : 0;
-    for (const r of this.ribs) r.children[0].rotation.x = damp(r.children[0].rotation.x, -0.55 + open * 1.2, 3, dt);
+    for (const r of this.ribs) r.rg.rotation.y = damp(r.rg.rotation.y, r.s * open * 0.8, 3, dt);
     this.coreGlow.material.emissiveIntensity = this.coreGlowBase * ((this.down ? 3 : 1) + Math.sin(G.time * 6) * 0.3);
     const blink = Math.floor(G.time * 6);
     this.rimLights.forEach((l, i) => { l.visible = this.down ? (blink + i) % 2 === 0 : (blink + i) % 4 !== 0; });
