@@ -49,3 +49,8 @@ node tools/test/look_maestro.js /tmp/g  # マエストロの横・前・指揮�
 
 `tools/test/art.js <boss>` は遊べるページと同じ形（モデルを .json で読む）の写しを 8766 番で出しているときの読み込み確認。
 写しは `index.html` の `<html data-model-ext=".json">` と、`glb2json.py` で変換した `models/*.json` を置いたフォルダ。スクショは /tmp/gbtest/。
+
+## 軽くしてから入れる（必須）
+`models/*.glb` は形のデータを meshopt で圧縮して置く（約半分になる。src/models.js が MeshoptDecoder で読む）。
+塗りまで通した直後の glb を `node /tmp/gt/pack.mjs models/<name>.glb models/<name>.glb` で圧縮してからコミットする（準備は pack.mjs の先頭）。
+圧縮した glb は Blender で読めないことがあるので、turn.py や cmp.sh で見比べるのは圧縮する前に。
