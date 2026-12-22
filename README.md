@@ -64,7 +64,7 @@ python3 -m http.server 8000
 | `src/audio.js` | 効果音と曲（Web Audio で合成） |
 | `src/ui.js`, `style.css` | HUD と各画面 |
 | `src/gallery.js` | 図鑑。ゲームと同じクラスで機体を組み立てるので、モデルや大きさの変更はそのまま反映される |
-| `art/` | 図鑑に出すコンセプト画と三面図（`tools/concept_art.py` で書き出す） |
+| `art/` | 図鑑に出すコンセプト画と三面図（`tools/concept_art.py` で書き出す）。`title-logo.webp` はタイトルのロゴ |
 | `vendor/` | three.js r172（MIT） |
 | `archive/` | 自機とボスの過去の版（[写真つきの一覧](archive/README.md)）。ゲームは読まない |
 | `unit07/`, `unit07-handmade/` | 07号機のモデル（Meshy 版と手作り版）、作り方、ビューア。ゲームにはまだ出ない |
