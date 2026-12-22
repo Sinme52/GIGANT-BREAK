@@ -3,7 +3,7 @@
 作り直してきた自機とボスの過去の版です。ゲームはこのフォルダを読みません（いま使っているのは `models/`、`?models=meshy` で読むのは `models-meshy/`）。
 
 - `glb` は部品が原点に重なった状態で入っています。組み上がった姿は、下の写真か「コミット」の版で見られます。
-- 「コミット」は、その版がゲームに入っていた時点です。`git checkout <コミット>` して `python3 -m http.server 8000` で開くと、その版で遊べます。
+- 「コミット」は、その版がゲームに入っていた時点です（「―」はゲームに入れなかった途中版など）。`git checkout <コミット>` して `python3 -m http.server 8000` で開くと、その版で遊べます。
 - `_ao.png` は、くぼみの陰を焼いた絵です。最初の2〜3版だけが使います。
 - 「圧縮前」は `models/` と同じ形で、Blender で開けるもの。`models/` のほうは meshopt で圧縮してあり、Blender で読めないことがあります。
 - 写真はどれもゲームの描画で同じ向きから撮ったものです。
@@ -19,8 +19,11 @@
 | <img src="snapshots/player-05.jpg" width="160"> | [05-meshy-b.glb](player/05-meshy-b.glb)（3.4MB） | Meshy 版 2回目（左右で別の形にして、欠けた手を直した） | `42a5afa` |
 | <img src="snapshots/player-06.jpg" width="160"> | [06-meshy-c.glb](player/06-meshy-c.glb)（3.3MB） | Meshy 版 3回目（部品の境目をならし、明るくした） | `e00bb15` |
 | <img src="snapshots/player-07.jpg" width="160"> | [07-handpaint-trial.glb](player/07-handpaint-trial.glb)（1.5MB） | 03 の形に手描き風の塗りを試した版（ゲームには採用せず） | ― |
+| <img src="snapshots/player-07b.jpg" width="160"> | [07b-handmade-wip1.glb](player/07b-handmade-wip1.glb)（5.2MB） | 手作り版の途中 1 | ― |
+| <img src="snapshots/player-07c.jpg" width="160"> | [07c-handmade-wip2.glb](player/07c-handmade-wip2.glb)（5.2MB） | 手作り版の途中 2（08 の一つ前） | ― |
 | <img src="snapshots/player-08.jpg" width="160"> | [08-handmade.glb](player/08-handmade.glb)（6.2MB） | 手作り版 | `98e3aad` |
 | <img src="snapshots/player-09.jpg" width="160"> | [09-handmade-side.glb](player/09-handmade-side.glb)（3.5MB） | 手作り版の横の形を直した版 | `b4a2e1a` |
+| <img src="snapshots/player-09b.jpg" width="160"> | [09b-handmade-side-uncompressed.glb](player/09b-handmade-side-uncompressed.glb)（5.4MB） | 09 と同じ形の圧縮前（Blender で開ける） | ― |
 
 ## ボルグ
 
@@ -63,6 +66,8 @@
 | 写真 | ファイル | 内容 | コミット |
 |---|---|---|---|
 | <img src="snapshots/dredge-01.jpg" width="160"> | [01-blender.glb](dredge/01-blender.glb)（5.7MB） | 最初の版 | `6786757` |
+| <img src="snapshots/dredge-01b.jpg" width="160"> | [01b-blender-hires.glb](dredge/01b-blender-hires.glb)（6.9MB） | 01 と同じ形で、絵がより細かいもの | ― |
+| <img src="snapshots/dredge-01c.jpg" width="160"> | [01c-handmade-wip.glb](dredge/01c-handmade-wip.glb)（19.6MB） | 作り直した版（02）の途中 | ― |
 | <img src="snapshots/dredge-02.jpg" width="160"> | [02-handmade-uncompressed.glb](dredge/02-handmade-uncompressed.glb)（19.5MB） | 手作り07と同じ作り方で作り直した版（圧縮前） | `9728a42` |
 
 ## そのほか
