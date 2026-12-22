@@ -9,7 +9,7 @@ import { UI } from './ui.js';
 import { Borg, BORG_INFO } from './bosses/borg.js';
 import { Vesper, VESPER_INFO } from './bosses/vesper.js';
 import { Maestro, MAESTRO_INFO } from './bosses/maestro.js';
-import { loadModels } from './models.js';
+import { loadModels, pickVariants } from './models.js';
 import { Lock } from './lock.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -144,6 +144,7 @@ function spawnBoss(id) {
   G.world.setTheme(B.info.theme);
   if (G.bloom) G.bloom.threshold = G.world.theme.bloom ?? 1.6;
   G.boss = new B.cls(G);
+  pickVariants(G.boss.root);
 }
 
 function showTitle() {

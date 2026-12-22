@@ -7,7 +7,10 @@
 1. 手組みの glb を layout() で組み立て、部品ごとの「型」にする。
 2. Meshy の機体を型と同じ大きさ・位置に合わせ、三角形を減らす。
 3. Meshy の三角形をそれぞれ一番近い型の部品に割り当て、その部品の関節を原点にした形にする。
-   左右で同じ部品を使うもの（太ももなど）は layout() の最初の位置のものだけを使う。
+   左右で同じ部品を使うもの（太ももなど）は、位置ごとに別の形として書き出す（2つ目からは名前が <部品>~<番号>）。
+   Meshy の機体は左右で形が違う（右手に銃など）ので、片側の写しで済ませると、もう片側が欠ける。
+   どの形がどの位置のものかは、各形の extras の gpos（ゲームの座標での関節の位置）に入れてあり、
+   src/models.js の pickVariants() が、組み上げた機体の関節の位置から選ぶ。
 4. KEEP の部品（光る核・光の剣など、ゲームが光り方を変える部品）と、Meshy に無い部品は手組みのまま残す。
    そこに割り当たった Meshy の三角形は捨てる。
 5. 材質は Meshy のものを1つ共有し、名前を <name>_mx にする（src/models.js がこの名前で見分ける）。
@@ -49,6 +52,8 @@ dg = bpy.context.evaluated_depsgraph_get()
 proxies = []   # (piece name, instance index, world matrix, BVH)
 lo = Vector((1e9,) * 3); hi = Vector((-1e9,) * 3)
 first_matrix = {}
+inst_matrix = {}   # (piece, instance) -> world matrix
+gpos = {}          # piece -> [ゲームの座標での関節の位置, ...]
 for pname, mats in mod.layout():
     src = proc.get(pname)
     if not src:
@@ -58,6 +63,9 @@ for pname, mats in mod.layout():
         W = lib.G2B @ m @ lib.G2B.inverted()
         if i == 0:
             first_matrix[pname] = W
+        inst_matrix[(pname, i)] = W
+        t = m.to_translation()
+        gpos.setdefault(pname, []).append([round(t.x, 4), round(t.y, 4), round(t.z, 4)])
         if pname in NOT_IN_MESHY:
             continue
         bm = bmesh.new()
@@ -141,39 +149,49 @@ for pname in sorted(set(first_matrix)):
         if pname in proc:
             out_objs.append(proc[pname])   # 手組みのまま（もとの原点は関節）
         continue
-    sel = [f for f in bm.faces if owner[f.index] == (pname, 0)]
-    if not sel:
+    n_inst = len(gpos[pname])
+    if not any(owner[f.index] == (pname, 0) for f in bm.faces):
         out_objs.append(proc[pname])
         continue
-    nb = bmesh.new()
-    uvl = bm.loops.layers.uv.active
-    nuv = nb.loops.layers.uv.new('UVMap')
-    vmap = {}
-    for f in sel:
-        vv = []
-        for v in f.verts:
-            if v.index not in vmap:
-                vmap[v.index] = nb.verts.new(v.co)
-            vv.append(vmap[v.index])
-        try:
-            nf = nb.faces.new(vv)
-        except ValueError:
+    for inst in range(n_inst):
+        sel = [f for f in bm.faces if owner[f.index] == (pname, inst)]
+        if not sel:
             continue
-        for l0, l1 in zip(f.loops, nf.loops):
-            l1[nuv].uv = l0[uvl].uv
-        nf.smooth = True
-    nb.transform(first_matrix[pname].inverted())
-    m2 = bpy.data.meshes.new(pname + '_mesh')
-    nb.to_mesh(m2)
-    nb.free()
-    m2.materials.append(mat)
-    old = proc.get(pname)
-    if old:
-        old.name = pname + '_old'
-    o = bpy.data.objects.new(pname, m2)
-    bpy.context.scene.collection.objects.link(o)
-    out_objs.append(o)
-    print('piece', pname, len(sel))
+        oname = pname if inst == 0 else '%s~%d' % (pname, inst)
+        nb = bmesh.new()
+        uvl = bm.loops.layers.uv.active
+        nuv = nb.loops.layers.uv.new('UVMap')
+        vmap = {}
+        for f in sel:
+            vv = []
+            for v in f.verts:
+                if v.index not in vmap:
+                    vmap[v.index] = nb.verts.new(v.co)
+                vv.append(vmap[v.index])
+            try:
+                nf = nb.faces.new(vv)
+            except ValueError:
+                continue
+            for l0, l1 in zip(f.loops, nf.loops):
+                l1[nuv].uv = l0[uvl].uv
+            nf.smooth = True
+        W = inst_matrix[(pname, inst)]
+        nb.transform(W.inverted())
+        if W.determinant() < 0:
+            bmesh.ops.reverse_faces(nb, faces=nb.faces[:])
+        m2 = bpy.data.meshes.new(oname + '_mesh')
+        nb.to_mesh(m2)
+        nb.free()
+        m2.materials.append(mat)
+        old = proc.get(oname)
+        if old:
+            old.name = oname + '_old'
+        o = bpy.data.objects.new(oname, m2)
+        bpy.context.scene.collection.objects.link(o)
+        if n_inst > 1:
+            o['gpos'] = gpos[pname][inst]
+        out_objs.append(o)
+        print('piece', oname, len(sel))
 
 # ---- 書き出し ----
 bpy.ops.object.select_all(action='DESELECT')
@@ -182,5 +200,6 @@ for o in out_objs:
     o.select_set(True)
 dst = os.path.join(ROOT, 'models', NAME + '.glb')
 bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB', use_selection=True, export_yup=True,
-                          export_image_format='JPEG', export_jpeg_quality=85, export_animations=False)
+                          export_image_format='JPEG', export_jpeg_quality=85, export_animations=False,
+                          export_extras=True)
 print('WROTE', dst, os.path.getsize(dst))

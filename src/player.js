@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, mat, glow, box, cyl, group, sphere, approachAngle, rand, segSphere } from './util.js';
 import { ARENA_R } from './world.js';
-import { attach } from './models.js';
+import { attach, pickVariants } from './models.js';
 
 // 調整用の数値（遊びながら変える前提）
 export const P = {
@@ -150,6 +150,7 @@ export class Player {
     this.blade.scale.y = 0.01;
     this.blade.visible = false;
     this.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    pickVariants(this.root);
   }
 
   heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }

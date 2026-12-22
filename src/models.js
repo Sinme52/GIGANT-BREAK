@@ -9,6 +9,7 @@ const FILES = ['player', 'borg', 'vesper', 'maestro'];
 // 置き場所によっては .glb を配れないので、中身を JSON にした glTF（.json）も読めるようにしてある
 const EXT = document.documentElement.dataset.modelExt || '.glb';
 const pieces = new Map();
+const variants = new Map(); // 部品名 -> 位置ごとの形（最初が元の部品）
 let ready = false;
 
 export function modelsReady() { return ready; }
@@ -77,6 +78,15 @@ export async function loadModels(base = './models/', onProgress = () => {}) {
       child.scale.set(1, 1, 1);
       pieces.set(child.name, child);
     }
+    // 左右などで同じ部品を使う所は、位置ごとに形が違う（<部品>~<番号>）。pickVariants() で選ぶ
+    for (const child of gltf.scene.children) {
+      const k = child.name.indexOf('~');
+      const baseName = k < 0 ? child.name : child.name.slice(0, k);
+      const base = pieces.get(baseName);
+      if (!base || !child.userData.gpos) continue;
+      if (!variants.has(baseName)) variants.set(baseName, [base]);
+      variants.get(baseName).push(child);
+    }
     onProgress(++done / FILES.length);
   }));
   ready = true;
@@ -87,10 +97,33 @@ export function attach(parent, name, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0
   const src = pieces.get(name);
   if (!src) throw new Error('model piece not found: ' + name);
   const o = src.clone();
+  if (variants.has(name)) o.userData.variantOf = name;
   o.position.set(x, y, z);
   o.rotation.set(rx, ry, rz);
   parent.add(o);
   return o;
+}
+
+// 組み上げた機体（root）の中で、左右などで同じ部品を使っている所を、その位置の形に差し替える。
+// 機体が最初の姿勢のとき（作った直後）に呼ぶ。位置は root の座標で比べる。
+export function pickVariants(root) {
+  root.updateMatrixWorld(true);
+  const p = new THREE.Vector3();
+  root.traverse((o) => {
+    const name = o.userData.variantOf;
+    if (!name || !o.isMesh) return;
+    root.worldToLocal(o.getWorldPosition(p));
+    const list = variants.get(name);
+    let best = list[0], bd = Infinity;
+    for (const v of list) {
+      const g = v.userData.gpos;
+      if (!g) continue;
+      const d = p.distanceToSquared(new THREE.Vector3(g[0], g[1], g[2]));
+      if (d < bd) { bd = d; best = v; }
+    }
+    if (best !== list[0]) o.geometry = best.geometry;
+    delete o.userData.variantOf;
+  });
 }
 
 // 部品の中の、名前に word を含む材質を持つメッシュ（光る刃など）を探す
