@@ -1,0 +1,4 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-certificate-errors']});
+const go=async(w,h,name,acts)=>{const p=await b.newPage({viewport:{width:w,height:h}});p.on('console',m=>m.type()=='error'&&console.log(name,m.text()));p.on('pageerror',e=>console.log(name,e.message));
+await p.goto('http://localhost:8123/index.html');await p.waitForFunction('window.ready',null,{timeout:60000}).catch(e=>console.log(name,'timeout'));await p.waitForTimeout(1500);await p.screenshot({path:name+'0.png'});let i=1;for(const a of acts){await p.click(a);await p.waitForTimeout(4500);await p.screenshot({path:name+(i++)+'.png'})}await p.close()};
+await Promise.all([go(1100,720,'d',['#views button:nth-child(2)','#poses button:nth-child(2)'])]);await b.close()})()
