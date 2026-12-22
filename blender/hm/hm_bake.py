@@ -36,6 +36,7 @@ def target(kind):
             elif kind == 'id': v = (MNAMES.index(m.name) + 1) / 64; e.inputs[0].default_value = (v, v, v, 1)
             elif kind == 'ao':
                 ao = nt.nodes.new('ShaderNodeAmbientOcclusion'); ao.samples = AO_N; ao.inputs['Distance'].default_value = AO_D
+                ao.only_local = os.environ.get('AO_LOCAL') == '1'   # 腕の影が腰などに焼き付くのを防ぐ（動くと汚れに見える）
                 nt.links.new(ao.outputs['AO'], e.inputs[0])
             elif kind == 'edge':
                 bv = nt.nodes.new('ShaderNodeBevel'); bv.samples = AO_N; bv.inputs['Radius'].default_value = EDGE_R

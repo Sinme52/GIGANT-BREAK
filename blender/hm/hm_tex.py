@@ -22,7 +22,7 @@ STYLE = {
              'grey': (.46, .46, .47), 'rust': (.38, .30, .24), 'rubber': (.13, .13, .14), 'black': (.05, .05, .055),
              'chrome': (.6, .6, .62), 'tread': (.25, .25, .26), 'drill': (.42, .42, .43), 'lamp': (.25, .5, 1), 'glow': (.3, .9, 1)},
         paint=('yellow', 'yellow2'), metal=('dark', 'steel', 'grey', 'chrome', 'tread', 'drill', 'rubber'),
-        chip=.84, rust=.90, dust=.06, warm=.15, chiprust=.06),
+        chip=.87, rust=.90, dust=.06, warm=.15, chiprust=.06),
     'borg': dict(
         pal={'yellow': (.47, .22, .17), 'yellow2': (.46, .45, .425), 'dark': (.19, .18, .17), 'steel': (.40, .39, .37),
              'grey': (.33, .32, .31), 'rust': (.40, .24, .14), 'rubber': (.13, .12, .11), 'black': (.05, .045, .04),
