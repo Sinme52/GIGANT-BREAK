@@ -24,10 +24,10 @@ export class UI {
         <div id="radio" class="hidden"><div id="radioName"></div><div id="radioText"></div></div>
         <div id="toast"></div>
         <div id="timer"></div>
-        <div id="keys">A・D（←→）ロック先の周りを回る / W・S（↑↓）近づく・離れる / Shift か Space 回避 / 部位をクリック・Tab ロック変更 / Esc 一時停止 / M 音</div>
+        <div id="keys">A・D（←→）ロック先の周りを回る / W・S（↑↓）近づく・離れる / Shift か Space ブースト（移動なしで上へ） / 部位をクリック・Tab ロック変更 / Esc 一時停止 / M 音</div>
         <div id="touch">
           <div id="stickBase"><div id="stickKnob"></div></div>
-          <button id="btnDodge" class="tbtn">回避</button>
+          <button id="btnBoost" class="tbtn">ブースト</button>
         </div>
         <button id="btnPause" class="tbtn small">II</button>
       </div>
@@ -41,11 +41,11 @@ export class UI {
       cross: $('#cross', root), hitmark: $('#hitmark', root), aimLabel: $('#aimLabel', root), prompt: $('#prompt', root),
       radio: $('#radio', root), radioName: $('#radioName', root), radioText: $('#radioText', root), toast: $('#toast', root),
       timer: $('#timer', root), vignette: $('#vignette', root), screen: $('#screen', root),
-      stickBase: $('#stickBase', root), stickKnob: $('#stickKnob', root), btnDodge: $('#btnDodge', root), btnPause: $('#btnPause', root),
+      stickBase: $('#stickBase', root), stickKnob: $('#stickKnob', root), btnBoost: $('#btnBoost', root), btnPause: $('#btnPause', root),
     };
     // 画面のボタンは押した瞬間に反応させる（click だと遅れる）
     const tap = (el, fn) => el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
-    tap(this.el.btnDodge, () => this.onDodge?.());
+    tap(this.el.btnBoost, () => this.onBoost?.());
     tap(this.el.btnPause, () => this.onPause?.());
     this.touchMode(matchMedia('(pointer: coarse)').matches);
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') this.touchMode(true); }, { capture: true });
@@ -152,7 +152,7 @@ export class UI {
 
     // 取りつき・ダウン時の案内
     let prompt = '';
-    if (p.latched) prompt = 'ブレードで突き刺し中（回避で離れる）';
+    if (p.latched) prompt = 'ブレードで突き刺し中（ブーストで離れる）';
     else if (b?.down && !b.dead && G.lock.target === b.core) prompt = '弱点に近づけば取りつく';
     else if (b?.down && !b.dead) prompt = '弱点をタップしてロック';
     else if (p.mode === 'far') prompt = '遠すぎる。近づけ';
@@ -186,21 +186,23 @@ export class UI {
     this.el.screen.classList.toggle('hidden', !html);
   }
 
-  title(onStart) {
+  title(onStart, onGallery) {
     this.screen(`
       <div class="panel title">
         <div class="logo">GIGANT BREAK</div>
         <div class="sub">巨機討伐 ― 試作版</div>
         <p class="lead">砂漠に現れる巨大ロボを、一体ずつ狩る。<br>部位を壊して崩し、倒れたら弱点に取りついて止めを刺せ。</p>
         <button id="btnStart" class="btn primary">出撃</button>
+        <button id="btnGallery" class="btn">図鑑</button>
         <div class="controls">
           <div><b>左右</b> ロック先の周りを回る</div><div><b>上下</b> 近づく・離れる</div>
           <div><b>近い</b> 自動でブレード</div><div><b>離れている</b> 自動で射撃</div>
-          <div><b>回避</b> 一瞬無敵のダッシュ</div><div><b>部位をタップ</b> ロック先を変える</div>
+          <div><b>ブースト</b> 移動中はその向きへダッシュ</div><div><b>止まってブースト</b> 上へ飛ぶ（空中でも左右へ）</div><div><b>部位をタップ</b> ロック先を変える</div>
         </div>
-        <div class="note">スマホは左半分をなぞって移動、右下の「回避」。PC は WASD／矢印、Shift か Space で回避、クリックか Tab でロック変更。司令官の指示でもロック先が変わります。音が出ます。</div>
+        <div class="note">スマホは左半分をなぞって移動、右下の「ブースト」。PC は WASD／矢印、Shift か Space でブースト、クリックか Tab でロック変更。司令官の指示でもロック先が変わります。音が出ます。</div>
       </div>`, 'left');
     $('#btnStart', this.root).addEventListener('click', onStart);
+    $('#btnGallery', this.root).addEventListener('click', onGallery);
   }
 
   select(infos, best, onHover, onPick, onBack) {

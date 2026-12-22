@@ -5,12 +5,12 @@ const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
 
 // 撃てるもの（ボスの部位、ドローン、シールド）の共通部分。
-// colliders は {obj, off, r}。毎フレーム world 座標 wp を計算する。
+// colliders は {obj, off, r}。off と r は obj の座標での値で、毎フレーム world の位置 wp と半径 r に直す（ボスを拡大しても合うように）。
 export class Hittable {
   constructor(o) {
     this.name = o.name;
     this.label = o.label ?? o.name;
-    this.colliders = o.colliders.map((c) => ({ obj: c.obj, off: c.off ?? new THREE.Vector3(), r: c.r, wp: new THREE.Vector3() }));
+    this.colliders = o.colliders.map((c) => ({ obj: c.obj, off: c.off ?? new THREE.Vector3(), r0: c.r, r: c.r, wp: new THREE.Vector3() }));
     this.maxHp = this.hp = o.hp ?? 100;
     this.armor = o.armor ?? 1;
     this.solid = o.solid ?? true;
@@ -21,6 +21,7 @@ export class Hittable {
     for (const c of this.colliders) {
       c.obj.updateWorldMatrix(true, false);
       c.wp.copy(c.off).applyMatrix4(c.obj.matrixWorld);
+      c.r = c.r0 * c.obj.matrixWorld.getMaxScaleOnAxis();
     }
   }
   // 戻り値: 実際に通ったダメージ

@@ -14,7 +14,7 @@ export const VESPER_INFO = {
   stars: 2,
   blurb: '白と紫の装甲に、背中の推進翼とぼろぼろのマント。光の大剣で突進・回転斬り・地を走る斬撃を放つ。攻撃の構え中に撃つと大きく崩れる。正面から撃ち続けると剣で弾く。',
   personality: '騎士道にこだわる決闘者。背後を取られると本気で怒る。',
-  hint: '構えたら横へ回り込め。斬撃は回避で抜けられる。正面からの弾は剣で弾かれるので、背後へ回れ。',
+  hint: '構えたら横へ回り込め。斬撃は上へ飛ぶかブーストで抜けられる。正面からの弾は剣で弾かれるので、背後へ回れ。',
   orders: [
     { part: 'thrusters', first: 'カザマだ。剣士型か…。正面からの弾は剣で弾かれる。回り込んで背中の推進翼を壊せ。突進が止まる。', line: '背中の推進翼を狙え。' },
     { part: 'legs', line: '脚を削れ。踏ん張りが利かなくなれば崩れる。' },
@@ -73,7 +73,7 @@ const JOINTS_OLD = {
 
 export class Vesper extends Boss {
   constructor(G) {
-    super(G, { name: 'ヴェスパー', coreHp: 1900, staggerMax: 100, downDuration: 7, radioColor: '#70e0ff', lines: LINES });
+    super(G, { name: 'ヴェスパー', height: 22, coreHp: 1900, staggerMax: 100, downDuration: 7, radioColor: '#70e0ff', lines: LINES });
     this.build();
     this.root.position.set(0, 0, 30);
     this.yaw = Math.PI;
@@ -225,7 +225,7 @@ export class Vesper extends Boss {
   }
 
   get canDash() { return !this.thrusters.broken; }
-  get speed() { return (this.legs.broken ? 5 : this.phase >= 2 ? 12 : 10) * (this.canDash ? 1 : 0.75); }
+  get speed() { return (this.legs.broken ? 7.5 : this.phase >= 2 ? 18 : 15) * (this.canDash ? 1 : 0.75); }
 
   think(dt) {
     const G = this.G;
@@ -234,13 +234,14 @@ export class Vesper extends Boss {
     const st = this.state;
     const t = this.stateT;
     const d = this.stateData;
+    const S = this.S;
     let moving = 0;
     this.poseSpeed = 8;
     let flame = 0.4;
     this.recent = this.recent.filter((r) => G.time - r.t < 1.2);
 
     // 空に逃げ続けると挑発する
-    this.airTime = pl.pos.y > 12 ? this.airTime + dt : 0;
+    this.airTime = pl.pos.y > 12 * S ? this.airTime + dt : 0;
     if (this.airTime > 3) { this.radio('taunt'); }
 
     switch (st) {
@@ -255,10 +256,10 @@ export class Vesper extends Boss {
         this.facePlayer(dt, 5);
         // 相手の周りを回りながら間合いを取る
         if (t > 2.5 && Math.random() < dt * 0.5) this.strafeDir *= -1;
-        const want = 20;
+        const want = 18 * S;
         const toP = new THREE.Vector3(pl.pos.x - this.root.position.x, 0, pl.pos.z - this.root.position.z).normalize();
         const side = new THREE.Vector3(toP.z, 0, -toP.x).multiplyScalar(this.strafeDir);
-        const radial = clamp((dist - want) / 8, -1, 1);
+        const radial = clamp((dist - want) / 12, -1, 1);
         const mv = side.multiplyScalar(0.8).addScaledVector(toP, radial);
         this.root.position.addScaledVector(mv, this.speed * dt);
         moving = mv.length();
@@ -295,7 +296,7 @@ export class Vesper extends Boss {
           if (t < wind - 0.25) this.facePlayer(dt, 6);
           else if (!d.lane) {
             d.dir = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-            d.lane = G.fx.lane(this.root.position, this.root.position.clone().addScaledVector(d.dir, 34), 10, 0.25 + 0.4);
+            d.lane = G.fx.lane(this.root.position, this.root.position.clone().addScaledVector(d.dir, 50), 16, 0.25 + 0.4);
           }
           flame = 1.2;
           if (t >= wind) { d.phase = 'dash'; d.t0 = t; G.sound.play('slash'); G.sound.play('dash'); d.hit = false; }
@@ -303,9 +304,9 @@ export class Vesper extends Boss {
           this.pose = 'lunge';
           this.poseSpeed = 25;
           flame = 2.5;
-          this.root.position.addScaledVector(d.dir, 80 * dt);
-          G.fx.trail(this.bladeTip.getWorldPosition(new THREE.Vector3()), 0x80f0ff, 3);
-          if (!d.hit && hdist(this.root.position, pl.pos) < 7 && pl.pos.y < 13) {
+          this.root.position.addScaledVector(d.dir, 119 * dt);
+          G.fx.trail(this.bladeTip.getWorldPosition(new THREE.Vector3()), 0x80f0ff, 3 * S);
+          if (!d.hit && hdist(this.root.position, pl.pos) < 11 && pl.pos.y < 13 * S) {
             d.hit = true;
             pl.damage(this.blade.broken ? 16 : 28, this.root.position);
           }
@@ -323,7 +324,7 @@ export class Vesper extends Boss {
         break;
       }
       case 'sweep': {
-        if (!d.phase) { d.phase = 'wind'; G.sound.play('warn'); this.radio('sweep'); G.fx.marker(this.root.position, 17, 0.65, 0x60e0ff); }
+        if (!d.phase) { d.phase = 'wind'; G.sound.play('warn'); this.radio('sweep'); G.fx.marker(this.root.position, 17 * S, 0.65, 0x60e0ff); }
         if (d.phase === 'wind') {
           this.pose = 'sweepW';
           this.poseSpeed = 12;
@@ -335,9 +336,9 @@ export class Vesper extends Boss {
           const k = (t - d.t0) / 0.45;
           this.yaw += TAU * dt / 0.45;
           this.root.rotation.y = this.yaw;
-          G.fx.trail(this.bladeTip.getWorldPosition(new THREE.Vector3()), 0x80f0ff, 4);
-          const reach = this.blade.broken ? 9 : 17;
-          if (!d.hit && hdist(this.root.position, pl.pos) < reach && pl.pos.y < 4.5) { d.hit = true; pl.damage(24, this.root.position); }
+          G.fx.trail(this.bladeTip.getWorldPosition(new THREE.Vector3()), 0x80f0ff, 4 * S);
+          const reach = (this.blade.broken ? 9 : 17) * S;
+          if (!d.hit && hdist(this.root.position, pl.pos) < reach && pl.pos.y < 4.5 * S) { d.hit = true; pl.damage(24, this.root.position); }
           if (k >= 1) { d.phase = 'rec'; d.t0 = t; }
         } else {
           this.pose = 'idle';
@@ -358,7 +359,7 @@ export class Vesper extends Boss {
             const angles = this.phase >= 2 ? [-0.35, 0, 0.35] : [0];
             for (const a of angles) {
               const dir = f.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
-              G.combat.wave({ pos: this.root.position.clone().addScaledVector(dir, 6).setY(0), dir, speed: 46, width: 16, height: 3.2, dmg: 22, life: 3 });
+              G.combat.wave({ pos: this.root.position.clone().addScaledVector(dir, 6 * S).setY(0), dir, speed: 56, width: 25, height: 4, dmg: 22, life: 3 });
             }
             G.addShake(0.3);
           }
@@ -374,7 +375,7 @@ export class Vesper extends Boss {
         this.pose = 'guard';
         this.facePlayer(dt, 6);
         const back = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-        if (t < 0.4) { this.root.position.addScaledVector(back, 40 * dt); flame = 2; }
+        if (t < 0.4) { this.root.position.addScaledVector(back, 62 * dt); flame = 2; }
         if (t > 0.5) this.setState(this.blade.broken ? 'lunge' : 'wave');
         break;
       }
@@ -398,7 +399,7 @@ export class Vesper extends Boss {
     const target = POSES[this.pose] ?? POSES.idle;
     for (const k in target) this.j[k] = damp(this.j[k], target[k], this.poseSpeed, dt);
     // 歩き
-    if (moving > 0.1) this.walkPhase += dt * this.speed * 0.6;
+    if (moving > 0.1) this.walkPhase += dt * this.speed * 0.6 / S;
     const sw = moving > 0.1 ? Math.sin(this.walkPhase) * 0.5 : 0;
     const j = this.j;
     this.hips.position.y = 10.2 + j.hipsY + Math.abs(sw) * 0.3;
@@ -426,10 +427,11 @@ export class Vesper extends Boss {
 
   chooseAttack(dist) {
     const opts = [];
-    if (dist < 14) { opts.push(['sweep', 5]); if (this.canDash) opts.push(['backstep', 2]); }
-    if (this.canDash && dist > 10 && dist < 50) opts.push(['lunge', 4]);
-    if (!this.blade.broken && dist > 10) opts.push(['wave', 3]);
-    if (!opts.length) opts.push([dist < 14 ? 'sweep' : 'wave', 1]);
+    const S = this.S;
+    if (dist < 14 * S) { opts.push(['sweep', 5]); if (this.canDash) opts.push(['backstep', 2]); }
+    if (this.canDash && dist > 10 * S && dist < 80) opts.push(['lunge', 4]);
+    if (!this.blade.broken && dist > 10 * S) opts.push(['wave', 3]);
+    if (!opts.length) opts.push([dist < 14 * S ? 'sweep' : 'wave', 1]);
     let sum = opts.reduce((a, o) => a + o[1], 0);
     let r = Math.random() * sum;
     let choice = opts[0][0];
