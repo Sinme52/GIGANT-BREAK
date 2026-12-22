@@ -56,5 +56,7 @@ python3 -m http.server 8000
 | `src/audio.js` | 効果音と曲（Web Audio で合成） |
 | `src/ui.js`, `style.css` | HUD と各画面 |
 | `vendor/` | three.js r172（MIT） |
+| `archive/` | 自機とボスの過去の版（[写真つきの一覧](archive/README.md)）。ゲームは読まない |
+| `unit07/`, `unit07-handmade/` | 07号機のモデル（Meshy 版と手作り版）、作り方、ビューア。ゲームにはまだ出ない |
 
 URL に `?boss=borg`（`vesper`、`maestro`、`dredge`）を付けると、すぐその戦闘から始まります。`?lowgfx` で影を切ります。
