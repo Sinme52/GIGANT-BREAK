@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(R, 'blender'))
 import lib
 mod = importlib.import_module(NAME)
 # 名前: {向き: (方位, 幅, 体の軸の画素)}, 高さ, 地面の画素, 原点の高さ（ゲームの長さ）
-CFG = {'player': ({'front': (0, 772, 386), 'side': (90, 442, 160), 'back': (180, 760, 380)}, 1152, 1095, 0.0)}
+CFG = {'player': ({'front': (0, 772, 386), 'side': (90, 442, 160), 'back': (180, 760, 380), 'q0': (25, 772, 386), 'q1': (40, 772, 386), 'q2': (145, 772, 386), 'q3': (215, 772, 386)}, 1152, 1095, 0.0)}
 VW, H, GROUND, Y0 = CFG[NAME]
 lib.reset(); lib._mats.clear()
 if SRC.endswith('.glb'): bpy.ops.import_scene.gltf(filepath=SRC)   # 圧縮前の glb を渡す（Blender は meshopt を読めない）

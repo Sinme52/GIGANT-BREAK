@@ -39,7 +39,7 @@ export const P = {
 };
 
 // 立ち姿の股・膝・足首の角度（左脚。右は y と z の符号が逆）。blender/player.py の js_consts() が書き出す値（三面図の立ち姿）
-const LEG_REST = { hip: [0.190, -0.069, 0.346], knee: [-0.134, 0.017, -0.224], ankle: [-0.067, 0, -0.129] };
+const LEG_REST = { hip: [0.226, -0.063, 0.268], knee: [-0.166, 0.021, -0.148], ankle: [-0.067, 0, -0.129] };
 const restRot = (o, r, s) => o.rotation.set(r[0], s * r[1], s * r[2]);
 // 部品が左右で分かれていれば左右の名前で、なければ共通の名前で付ける（Meshy 版は共通）
 const attachSide = (g, base, s) => attach(g, hasPiece(`${base}_${s > 0 ? 'L' : 'R'}`) ? `${base}_${s > 0 ? 'L' : 'R'}` : base);
@@ -94,10 +94,10 @@ export class Player {
     // 脚（三面図の立ち姿。寸法は blender/player.py の関節と同じ）
     this.legs = [];
     for (const s of [-1, 1]) {
-      const hip = group(body, s * 0.625, 3.257, -0.106);
+      const hip = group(body, s * 0.519, 3.776, 0.035);
       restRot(hip, LEG_REST.hip, s);
       attachSide(hip, 'pl_thigh', s);
-      const knee = group(hip, 0, -0.565, 0);
+      const knee = group(hip, 0, -1.109, 0);
       restRot(knee, LEG_REST.knee, s);
       attachSide(knee, 'pl_shin', s);
       // 足は水平に戻す
@@ -107,7 +107,7 @@ export class Player {
       // かかとの噴射
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.2, 8), glow(0x60a8ff, 0.8));
       flame.rotation.x = Math.PI;
-      flame.position.set(0, -1.36, -0.42);
+      flame.position.set(s * 0.08, -1.36, -0.30);
       ankle.add(flame);
       this.legs.push({ hip, knee, flame });
     }
@@ -122,14 +122,14 @@ export class Player {
     // 推進器の噴射口は後ろ下を向く（blender/player.py の POD_N と同じ位置。側面図の向き）
     this.backFlames = [];
     this.podMuzzles = [];
-    const tilt = 0.131;
+    const tilt = 0.524;
     for (const s of [-1, 1]) {
       const f = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.0, 10), glow(0x60a8ff, 0.85));
-      f.position.set(s * 1.059, -0.171 - 1.0 * Math.sin(tilt), -1.097 - 1.0 * Math.cos(tilt));
+      f.position.set(s * 0.919, -0.227 - 1.0 * Math.sin(tilt), -1.076 - 1.0 * Math.cos(tilt));
       f.rotation.x = -(Math.PI / 2 + tilt);
       pelvis.add(f);
       this.backFlames.push(f);
-      this.podMuzzles.push(group(pelvis, s * 0.826, 0.69, -0.18));
+      this.podMuzzles.push(group(pelvis, s * 0.65, 0.78, -0.18));
     }
     this.podMuzzle = this.podMuzzles[0];
     this.missileSide = 0;
@@ -138,7 +138,7 @@ export class Player {
     attachSide(armR, 'pl_uarm', -1);
     const elR = this.elbowR = group(armR, 0, hasPiece('pl_uarm_R') ? -0.780 : -0.885, 0);
     attach(elR, 'pl_forearmR');
-    this.muzzle = group(elR, 0, -3.52, 0);
+    this.muzzle = group(elR, 0, -3.49, -0.215);
     // 左腕とブレード（とどめはこのブレードを突き刺す）
     const armL = this.armL = group(torso, 0.826, 0.796, -0.059);
     attachSide(armL, 'pl_uarm', 1);
