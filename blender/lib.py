@@ -297,7 +297,9 @@ class Piece:
         bpy.data.meshes.remove(me)
         return self
 
-    def finish(self, sharp_deg=35):
+    def finish(self, sharp_deg=35, scale=None):
+        if scale:  # 部品全体の伸び縮み（ゲームの座標で x, y, z）。原点（関節）を中心に
+            bmesh.ops.transform(self.bm, matrix=Matrix.Diagonal((*scale, 1.0)), verts=self.bm.verts)
         bmesh.ops.transform(self.bm, matrix=G2B, verts=self.bm.verts)
         bmesh.ops.remove_doubles(self.bm, verts=self.bm.verts, dist=1e-5)
         me = bpy.data.meshes.new(self.name)

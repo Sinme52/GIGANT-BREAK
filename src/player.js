@@ -107,16 +107,18 @@ export class Player {
     attach(head, 'pl_head');
     attach(group(torso, 0.84, 1.68, 0), 'pl_shoulder_L');
     attach(group(torso, -0.84, 1.68, 0), 'pl_shoulder_R');
-    // 腰の推進器の炎（回避のときに噴く）と、推進器の上から出るミサイル
+    // 腰の推進器の炎（回避のときに噴く）と、推進器の上から出るミサイル。
+    // 推進器は前が上がり、噴射口は後ろ下を向く（blender/player.py の POD_TILT と同じ角度）
     this.backFlames = [];
     this.podMuzzles = [];
+    const tilt = 0.5;
     for (const s of [-1, 1]) {
-      const f = new THREE.Mesh(new THREE.ConeGeometry(0.3, 2.0, 10), glow(0x60a8ff, 0.85));
-      f.position.set(s * 0.93, 0.38, -2.3);
-      f.rotation.x = -Math.PI / 2;
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.0, 10), glow(0x60a8ff, 0.85));
+      f.position.set(s * 0.93, 0.72 - 2.22 * Math.sin(tilt), -0.42 - 2.22 * Math.cos(tilt));
+      f.rotation.x = -(Math.PI / 2 + tilt);
       pelvis.add(f);
       this.backFlames.push(f);
-      this.podMuzzles.push(group(pelvis, s * 0.93, 0.95, -0.3));
+      this.podMuzzles.push(group(pelvis, s * 0.93, 1.2, -0.68));
     }
     this.podMuzzle = this.podMuzzles[0];
     this.missileSide = 0;
@@ -131,16 +133,19 @@ export class Player {
     attach(armL, 'pl_uarm');
     const elL = this.elbowL = group(armL, 0, -0.9, 0);
     attach(elL, 'pl_forearmL');
-    this.pile = group(elL, 0.24, -0.1, 0);
+    // ブレードは前腕の外側から斜め前へ張り出す。突き刺すときは刃の向きへ伸ばす
+    const mount = group(elL, 0.26, -0.05, -0.05);
+    mount.rotation.x = -0.4;
+    this.pile = group(mount, 0, 0, 0);
     attach(this.pile, 'pl_blade');
-    this.pile.userData.base = -0.1;
+    this.pile.userData.base = 0;
     // ブレードの刃の光（近づいたときだけ強く光る）
     this.blade = new THREE.Group();
     this.pile.add(this.blade);
-    const bm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.5, 0.34), glow(0x80f0ff, 0.55));
+    const bm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.5, 0.38), glow(0x80f0ff, 0.45));
     bm.position.y = -1.45;
     const core = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.4, 0.08), glow(0xffffff, 1, 4));
-    core.position.set(0, -1.45, 0.14);
+    core.position.set(0, -1.45, 0.17);
     this.blade.add(bm, core);
     this.blade.scale.y = 0.01;
     this.blade.visible = false;
@@ -437,9 +442,9 @@ export class Player {
     this.blade.visible = this.blade.scale.y > 0.05;
     const swing = this.slashT > 0 ? (this.slashT / 0.2) : 0;
     this.armL.rotation.y = damp(this.armL.rotation.y, this.slashT > 0 ? (this.slashSide ?? 1) * (swing * 2.4 - 1.2) : 0, 30, dt);
-    this.armL.rotation.x = damp(this.armL.rotation.x, bladeOn ? -1.25 : -0.35, 10, dt);
+    this.armL.rotation.x = damp(this.armL.rotation.x, bladeOn ? -0.95 : -0.3, 10, dt);
     this.armL.rotation.z = damp(this.armL.rotation.z, bladeOn ? 0.05 : 0.22, 10, dt);
-    this.elbowL.rotation.x = damp(this.elbowL.rotation.x, bladeOn ? -0.35 : -0.5, 10, dt);
+    this.elbowL.rotation.x = damp(this.elbowL.rotation.x, bladeOn ? -0.22 : -0.35, 10, dt);
     // 被弾後の無敵時間は点滅（約 10Hz）
     this.root.visible = this.iframe > 0 ? Math.floor(this.iframe * 20) % 2 === 0 : true;
   }
