@@ -24,8 +24,8 @@ const BOSSES = {
   vesper: { cls: Vesper, info: VESPER_INFO },
   maestro: { cls: Maestro, info: MAESTRO_INFO },
   dredge: { cls: Dredge, info: DREDGE_INFO },
+  raptor: { cls: Raptor, info: RAPTOR_INFO },
 };
-const GALLERY_ONLY = { raptor: { cls: Raptor, info: RAPTOR_INFO } };   // 図鑑にだけ出す機体（戦闘は準備中）
 const MAX_DT = 0.05; // 重い瞬間に 1 フレームで進みすぎないための上限
 
 // ---- 描画の準備 ----
@@ -81,7 +81,7 @@ await loadModels('./models/');
 G.player = new Player(G);
 G.cam = new CameraRig(camera);
 G.lock = new Lock(G);
-G.gallery = new Gallery(G, { ...BOSSES, ...GALLERY_ONLY });
+G.gallery = new Gallery(G, BOSSES);
 
 G.addShake = (amount) => { G.cam.shake = Math.min(1, G.cam.shake + amount); };
 G.hitstop = (t) => { G.hitstopT = Math.max(G.hitstopT, t); };

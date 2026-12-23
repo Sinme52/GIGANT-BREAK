@@ -6,7 +6,9 @@ import { SpriteBatch, beamSprite, shockwave, slashWave } from './sprites.js';
 const markerGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
 const ringGeo = new THREE.RingGeometry(0.92, 1, 48).rotateX(-Math.PI / 2);
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
-// 斬撃の弧（半円の帯）
+// ラプターの刃の羽根。+Z へ細長くとがる
+const featherGeo = new THREE.OctahedronGeometry(1).scale(0.16, 0.05, 1).translate(0, 0, 0.1);
+const featherMat = new THREE.MeshStandardMaterial({ color: 0xb8bac0, roughness: 0.35, metalness: 0.8, emissive: 0x801810, emissiveIntensity: 1.2, flatShading: true });
 
 export class FX {
   constructor(scene) {
@@ -30,6 +32,17 @@ export class FX {
 
   // 絵を 1 枚出す（項目は sprites.js の add）。life を省くと remove() するまで残る
   sprite(pos, o) { return this.sprites.add(pos, o); }
+
+  // 飛ぶ刃の羽根。進む向きは combat.js が合わせる
+  featherMesh(pos, len) {
+    const m = new THREE.Mesh(featherGeo, featherMat);
+    m.position.copy(pos);
+    m.scale.setScalar(len / 2);
+    m.userData.aim = true;
+    m.remove = () => this.scene.remove(m);
+    this.scene.add(m);
+    return m;
+  }
 
   // 飛び散る火花。進む向きに伸びた光の筋で描く
   sparks(pos, color = 0xffd080, n = 6, speed = 18, size = 0.5) {

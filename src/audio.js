@@ -32,6 +32,14 @@ const THEMES = {
     lead: [57, null, null, 60, null, null, 58, null, 57, null, null, null, 55, null, 52, null],
     leadType: 'sawtooth', leadGain: 0.045, leadCut: 1200,
   },
+  raptor: { // 追われる狩り。速い三連の刻み
+    bpm: 164, steps: 16,
+    bass: [36, null, 36, 36, null, 36, 39, null, 36, null, 36, 36, null, 34, 31, 34],
+    kick: 'x..x..x...x..x..', snare: '....x.......x..x', hat: 'x.xxx.xxx.xxx.xx',
+    lead: [60, null, null, 63, null, null, 67, null, 66, null, null, 63, null, null, 58, null],
+    leadType: 'sawtooth', leadGain: 0.04, leadCut: 1900,
+    leadAlt: [72, null, 70, null, 67, null, null, 66, null, 63, null, null, 60, 58, 60, null],
+  },
   title: {
     bpm: 84, steps: 16,
     bass: [38, null, null, null, null, null, null, null, 34, null, null, null, 36, null, null, null],
