@@ -41,6 +41,12 @@ STYLE = {
              'chrome': (.82, .63, .36), 'tread': (.76, .565, .31), 'drill': (.45, .39, .3), 'lamp': (1, .55, .9), 'glow': (1, .35, .85)},
         paint=('yellow2', 'grey'), metal=('yellow', 'chrome', 'dark', 'steel', 'tread', 'drill', 'rubber', 'rust'),
         chip=.8, rust=.75, mottle=dict(mix='tread', gold=('yellow',), black=('yellow2', 'grey'))),
+    'raptor': dict(
+        pal={'yellow': (.60, .595, .585), 'yellow2': (.125, .19, .345), 'dark': (.135, .132, .135), 'steel': (.36, .355, .35),
+             'grey': (.30, .295, .295), 'rust': (.10, .145, .25), 'rubber': (.09, .088, .092), 'black': (.04, .038, .042),
+             'chrome': (.66, .655, .65), 'tread': (.19, .185, .185), 'drill': (.45, .44, .43), 'lamp': (1, .5, .38), 'glow': (1, .1, .05)},
+        paint=('yellow2', 'rust', 'yellow', 'grey'), metal=('dark', 'steel', 'chrome', 'tread', 'drill', 'rubber'),
+        chip=.80, rust=.92, dust=.10, warm=.25, chiprust=.12),
 }[NAME]
 names = [n.split('_', 1)[1] if '_' in n else n for n in json.load(open(os.path.join(MP, 'mats.json')))]
 

@@ -6,7 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 // 部品の原点はゲーム側の関節（Group）の位置に合わせてあるので、関節に add するだけで組み上がる。
 // 作り方は blender/README.md を参照。
 
-const FILES = ['player', 'borg', 'vesper', 'maestro', 'dredge'];
+const FILES = ['player', 'borg', 'vesper', 'maestro', 'dredge', 'raptor'];
 // 置き場所によっては .glb を配れないので、中身を JSON にした glTF（.json）も読めるようにしてある
 const EXT = document.documentElement.dataset.modelExt || '.glb';
 const pieces = new Map();

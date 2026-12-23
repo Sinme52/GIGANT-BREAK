@@ -10,6 +10,7 @@ import { Borg, BORG_INFO } from './bosses/borg.js';
 import { Vesper, VESPER_INFO } from './bosses/vesper.js';
 import { Maestro, MAESTRO_INFO } from './bosses/maestro.js';
 import { Dredge, DREDGE_INFO } from './bosses/dredge.js';
+import { Raptor, RAPTOR_INFO } from './bosses/raptor.js';
 import { loadModels, pickVariants } from './models.js';
 import { Lock } from './lock.js';
 import { Gallery } from './gallery.js';
@@ -24,6 +25,7 @@ const BOSSES = {
   maestro: { cls: Maestro, info: MAESTRO_INFO },
   dredge: { cls: Dredge, info: DREDGE_INFO },
 };
+const GALLERY_ONLY = { raptor: { cls: Raptor, info: RAPTOR_INFO } };   // 図鑑にだけ出す機体（戦闘は準備中）
 const MAX_DT = 0.05; // 重い瞬間に 1 フレームで進みすぎないための上限
 
 // ---- 描画の準備 ----
@@ -79,7 +81,7 @@ await loadModels('./models/');
 G.player = new Player(G);
 G.cam = new CameraRig(camera);
 G.lock = new Lock(G);
-G.gallery = new Gallery(G, BOSSES);
+G.gallery = new Gallery(G, { ...BOSSES, ...GALLERY_ONLY });
 
 G.addShake = (amount) => { G.cam.shake = Math.min(1, G.cam.shake + amount); };
 G.hitstop = (t) => { G.hitstopT = Math.max(G.hitstopT, t); };
