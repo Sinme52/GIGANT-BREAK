@@ -6,6 +6,7 @@ KEEP = {
     'vesper': {'ves_core', 'ves_blade'},
     'maestro': {'mae_core', 'mae_pod', 'drone'},
     'dredge': {'dr_core', 'dr_fan'},
+    'raptor': {'rap_core'},
 }
 # 撮る向き: 名前 -> (方位, 仰角)。方位 0 が正面（-Y から見る）、90 が機体の左側（+X から見る）
 VIEWS = {

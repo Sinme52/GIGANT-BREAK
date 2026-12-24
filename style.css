@@ -92,8 +92,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; text-align: left; font-size: 13px; margin: 18px auto 6px; max-width: 520px; opacity: .85; }
 .controls b { color: #ffc080; }
 .note { font-size: 12px; opacity: .6; margin-top: 12px; }
-.select .cards { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin-bottom: 10px; }
-.card { pointer-events: auto; cursor: pointer; width: 260px; text-align: left; font: inherit; color: #ddd; padding: 16px; background: rgba(0,0,0,.45);
+.select .cards { display: flex; gap: 12px; overflow-x: auto; padding-top: 4px; justify-content: safe center; margin-bottom: 10px; }
+.card { pointer-events: auto; cursor: pointer; flex: 0 1 260px; min-width: 196px; box-sizing: border-box; text-align: left; font: inherit; color: #ddd; padding: 16px; background: rgba(0,0,0,.45);
   border: 1px solid rgba(255,255,255,.2); border-top: 4px solid var(--c); transition: transform .15s, background .15s; }
 .card:hover, .card:focus { transform: translateY(-4px); background: rgba(30,30,40,.7); outline: none; }
 .card .cname { font-size: 24px; font-weight: 900; color: var(--c); letter-spacing: .1em; }

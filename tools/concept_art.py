@@ -12,7 +12,7 @@ MAX_W = {'concept': 1536, 'sheet': 2400}   # 三面図は拡大して細部を�
 
 OUT.mkdir(exist_ok=True)
 jobs = [('player', 'sheet', SRC / 'player/player-turnaround-draft.png')]
-for name in ('borg', 'vesper', 'maestro', 'dredge'):
+for name in ('borg', 'vesper', 'maestro', 'dredge', 'raptor'):
     jobs.append((name, 'concept', SRC / f'bosses/{name}-draft.png'))
     jobs.append((name, 'sheet', SRC / f'bosses/{name}-turnaround-draft.png'))
 for name, kind, path in jobs:

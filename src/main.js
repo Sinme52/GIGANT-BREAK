@@ -10,6 +10,7 @@ import { Borg, BORG_INFO } from './bosses/borg.js';
 import { Vesper, VESPER_INFO } from './bosses/vesper.js';
 import { Maestro, MAESTRO_INFO } from './bosses/maestro.js';
 import { Dredge, DREDGE_INFO } from './bosses/dredge.js';
+import { Raptor, RAPTOR_INFO } from './bosses/raptor.js';
 import { loadModels, pickVariants } from './models.js';
 import { Lock } from './lock.js';
 import { Gallery } from './gallery.js';
@@ -23,6 +24,7 @@ const BOSSES = {
   vesper: { cls: Vesper, info: VESPER_INFO },
   maestro: { cls: Maestro, info: MAESTRO_INFO },
   dredge: { cls: Dredge, info: DREDGE_INFO },
+  raptor: { cls: Raptor, info: RAPTOR_INFO },
 };
 const MAX_DT = 0.05; // 重い瞬間に 1 フレームで進みすぎないための上限
 

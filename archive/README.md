@@ -72,6 +72,12 @@
 | <img src="snapshots/dredge-01c.jpg" width="160"> | [01c-handmade-wip.glb](dredge/01c-handmade-wip.glb)（19.6MB） | 作り直した版（02）の途中 | ― |
 | <img src="snapshots/dredge-02.jpg" width="160"> | [02-handmade-uncompressed.glb](dredge/02-handmade-uncompressed.glb)（19.5MB） | 手作り07と同じ作り方で作り直した版（圧縮前） | `9728a42` |
 
+## ラプター
+
+| 写真 | ファイル | 内容 | コミット |
+|---|---|---|---|
+| <img src="snapshots/raptor-01.jpg" width="160"> | [01-handmade.glb](raptor/01-handmade.glb)（10.0MB） | 最初の版（頭が高く、正面から炉心が隠れていた。写真は図鑑の描画） | `2370707` |
+
 ## そのほか
 
 | 場所 | 内容 |

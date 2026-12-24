@@ -409,6 +409,7 @@ export class Player {
         this.muzzle.updateWorldMatrix(true, false);
         const mp = new THREE.Vector3().setFromMatrixPosition(this.muzzle.matrixWorld);
         const aim = c.wp.clone();
+        if (t.boss?.vel) aim.addScaledVector(t.boss.vel, cc.distanceTo(c.wp) / 260);   // 速く飛ぶ相手は、弾が届く頃の位置を狙う
         const sp = Math.min(1.6, c.r * 0.45);
         aim.x += rand(-sp, sp); aim.y += rand(-sp, sp); aim.z += rand(-sp, sp);
         G.combat.fireBullet(mp, aim, P.RIFLE_DMG);

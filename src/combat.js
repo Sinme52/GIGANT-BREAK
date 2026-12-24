@@ -3,6 +3,7 @@ import { segSphere, distPointSeg, rand, glow, hot } from './util.js';
 
 const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
+const tmpC = new THREE.Vector3();
 
 // 撃てるもの（ボスの部位、ドローン、シールド）の共通部分。
 // colliders は {obj, off, r}。off と r は obj の座標での値で、毎フレーム world の位置 wp と半径 r に直す（ボスを拡大しても合うように）。
@@ -40,6 +41,11 @@ function shellArt(fx, h) {
   if (h.look === 'tracer') return [
     tail('tracer', r * 18, r * 7, 5),
     fx.sprite(pos, { art: 'glow', s0: r * 5, color, gain: 2.2, alpha: 0.8 }),
+  ];
+  if (h.look === 'feather') return [   // ラプターの刃の羽根
+    fx.featherMesh(pos, r * 5.5),
+    tail('fireTail', r * 12, r * 4.5, 2.6),
+    fx.sprite(pos, { art: 'glow', s0: r * 5, color, gain: 1.4, alpha: 0.6 }),
   ];
   if (h.look === 'rock') return [
     fx.sprite(pos, { art: 'rock', s0: r * 4.4, color: 0xff6a18, gain: 1.7, rot: rand(0, 6.28), spin: rand(3, 6) * (Math.random() < 0.5 ? 1 : -1) }),
@@ -112,7 +118,7 @@ export class Combat {
     const h = {
       type: 'shell', pos: o.pos.clone(), vel: o.vel.clone(), grav: o.grav ?? 0, r: o.r ?? 0.6, dmg: o.dmg ?? 10,
       blast: o.blast ?? 0, life: o.life ?? 6, trail: o.trail, marker: o.marker, size: o.size ?? 1,
-      ground: o.ground ?? 0, onLand: o.onLand, color: o.color ?? 0xff4020, look: o.look ?? 'fire', puffT: 0,
+      ground: o.ground ?? 0, onLand: o.onLand, home: o.home, age: 0, color: o.color ?? 0xff4020, look: o.look ?? 'fire', puffT: 0,
     };
     h.art = shellArt(this.G.fx, h);
     this.hazards.push(h);
@@ -233,6 +239,13 @@ export class Combat {
       if (h.type === 'shell') {
         h.life -= dt;
         h.vel.y -= h.grav * dt;
+        // 追尾: 1 秒に turn ラジアンまで曲がる。相手が minY より低いと low 倍しか曲がれない
+        h.age += dt;
+        if (h.home && h.age < h.home.time && !P.dead) {
+          const sp = h.vel.length(), dir = tmpA.copy(h.vel).divideScalar(sp), want = tmpC.subVectors(P.center, h.pos).normalize();
+          const ang = dir.angleTo(want), max = h.home.turn * (P.pos.y < h.home.minY ? h.home.low : 1) * dt;
+          if (ang > 1e-4) h.vel.copy(dir.lerp(want, Math.min(1, max / ang)).normalize().multiplyScalar(sp));
+        }
         const p1 = tmpB.copy(h.pos).addScaledVector(h.vel, dt);
         if (h.trail) {
           fx.trail(h.pos, h.look === 'rock' ? 0xff8030 : h.trail, h.r * 2.2);
@@ -259,6 +272,7 @@ export class Combat {
           h.pos.copy(p1);
           for (const a of h.art) {
             a.position.copy(p1);
+            if (a.isMesh && a.userData.aim) a.lookAt(tmpA.copy(p1).add(h.vel));
             if (a.back) { a.axis.copy(h.vel).normalize(); a.position.addScaledVector(a.axis, -a.back); }
           }
         }

@@ -31,7 +31,7 @@ def align(n, fl, pt, fg):
     for T in (np.array([[1, 0, 0], [0, 1, 0]], np.float32), np.array([[sx, 0, u0 - sx * x0], [0, sy, v0 - sy * y0]], np.float32)):
         try: _, T = cv2.findTransformECC(A, B, T, cv2.MOTION_AFFINE, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 120, 1e-6), None, 5)
         except cv2.error: pass
-        if abs(T[0, 0] - 1) < .15 and abs(T[1, 1] - 1) < .15 and score(T) < e: best, e = T, score(T)
+        if abs(T[0, 0] - 1) < .25 and abs(T[1, 1] - 1) < .25 and score(T) < e: best, e = T, score(T)
     print(n, '輪郭のずれ', round(e0, 4), '->', round(e, 4), best.round(3).tolist(), flush=True)
     return cv2.warpAffine(pt, best, (w, h), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
 def prep(n):
